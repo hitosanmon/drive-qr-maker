@@ -196,29 +196,101 @@
       }
       .toast.show { opacity: 1; }
 
-      /* Google Picker dialog: PickerBuilder.setSize() is clamped by Google
-         to at most 1051x650 (and at least 566 wide), which leaves the file
-         list small on a phone. Stretch the dialog Google injects to the
-         whole screen on phone/tablet widths so rows are easy to tap. */
-      @media (max-width: 1100px) {
-        .picker-dialog {
-          position: fixed !important;
-          top: 0 !important;
-          left: 0 !important;
-          width: 100vw !important;
-          height: 100vh !important;
-          height: 100dvh !important;
-          max-width: none !important;
-          max-height: none !important;
-          margin: 0 !important;
-        }
-        .picker-dialog iframe {
-          width: 100% !important;
-          height: 100% !important;
-          display: block;
-          border: 0;
-        }
+      /* Full-screen file browser (own UI over the Drive API; the Google
+         Picker needed a double tap to open folders and did not respond
+         reliably to taps in Safari). */
+      .browser {
+        position: fixed; inset: 0; z-index: 55;
+        height: 100vh; height: 100dvh;
+        background: var(--bg); color: var(--ink);
+        display: flex; flex-direction: column;
       }
+      .browser[hidden] { display: none; }
+      .browser-head {
+        background: var(--card); border-bottom: 1px solid var(--line);
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 12px;
+      }
+      .browser-title-row {
+        display: flex; align-items: center; gap: 10px;
+        max-width: 860px; margin: 0 auto; width: 100%;
+      }
+      .browser-title { font-size: 1.15rem; font-weight: 700; flex: 1; margin: 0; }
+      .icon-btn {
+        min-width: 52px; min-height: 52px; padding: 8px;
+        font-size: 1.35rem; line-height: 1; border-radius: 14px;
+        -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+      }
+      .search-row { max-width: 860px; margin: 10px auto 0; position: relative; }
+      .search-input {
+        width: 100%; min-height: 56px; font: inherit; font-size: 1.05rem;
+        padding: 12px 54px 12px 16px;
+        border: 1.5px solid var(--line); border-radius: 14px;
+        background: var(--soft); color: var(--ink);
+        -webkit-appearance: none; appearance: none;
+      }
+      .search-input:focus {
+        outline: 3px solid var(--primary); outline-offset: 1px; background: var(--card);
+      }
+      .search-clear {
+        position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+        min-width: 44px; min-height: 44px; padding: 4px;
+        border: none; background: transparent; font-size: 1.15rem; color: var(--muted);
+      }
+      .search-clear:hover { background: transparent; }
+      .tabs { display: flex; gap: 8px; max-width: 860px; margin: 10px auto 0; }
+      .tab { flex: 1; min-height: 52px; font-size: 1.02rem; border-radius: 14px; }
+      .tab[aria-selected="true"] {
+        background: var(--primary); color: var(--primary-ink); border-color: transparent;
+      }
+      .crumbs {
+        max-width: 860px; margin: 8px auto 0;
+        display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
+        font-size: 0.98rem;
+      }
+      .crumbs[hidden] { display: none; }
+      .crumb {
+        border: none; background: transparent; min-height: 44px; padding: 8px 10px;
+        color: var(--primary); border-radius: 10px; font-weight: 700;
+        overflow-wrap: anywhere; text-align: left;
+      }
+      .crumb:hover { background: var(--soft); }
+      .crumb.current { color: var(--ink); padding: 8px 10px; overflow-wrap: anywhere; }
+      .crumb-sep { color: var(--muted); }
+      .browser-body {
+        flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+        padding: 10px 16px calc(24px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      .view-label {
+        max-width: 860px; margin: 4px auto 10px;
+        color: var(--muted); font-weight: 700; overflow-wrap: anywhere;
+      }
+      .file-list { list-style: none; margin: 0 auto; padding: 0; max-width: 860px; }
+      .file-row {
+        width: 100%; display: flex; align-items: center; gap: 14px;
+        text-align: left; min-height: 72px; padding: 12px 14px; margin: 0 0 8px;
+        border-radius: 14px; background: var(--card);
+        -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+      }
+      .file-row:active { background: var(--soft); }
+      .file-icon {
+        flex: 0 0 40px; width: 40px; height: 40px;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .file-icon svg { width: 36px; height: 36px; display: block; }
+      .file-main { flex: 1; min-width: 0; }
+      .file-name-text { font-weight: 700; overflow-wrap: anywhere; line-height: 1.45; }
+      .file-meta { color: var(--muted); font-size: 0.88rem; margin-top: 2px; font-weight: 400; }
+      .file-chevron { color: var(--muted); font-size: 1.4rem; flex: 0 0 auto; line-height: 1; }
+      .browser-msg { max-width: 860px; margin: 40px auto; text-align: center; color: var(--muted); }
+      .browser-msg button { margin-top: 14px; min-height: 56px; padding: 12px 28px; }
+      .more-wrap { max-width: 860px; margin: 8px auto 0; }
+      .more-btn { width: 100%; min-height: 60px; font-size: 1.05rem; }
+      .spinner {
+        width: 36px; height: 36px; margin: 0 auto 14px; border-radius: 50%;
+        border: 4px solid var(--line); border-top-color: var(--primary);
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
 
       .overlay {
         position: fixed; inset: 0; z-index: 50;
@@ -260,6 +332,7 @@
       }
       @media (prefers-reduced-motion: reduce) {
         .toast, .primary { transition: none; }
+        .spinner { animation: none; }
       }
     </style>
   </head>
@@ -268,10 +341,13 @@
       <section class="card pick-card">
         <button id="pickBtn" class="primary" disabled>読み込み中…</button>
         <p class="note">
-          初回だけGoogleログインがあります。一覧は全画面で開き、最初にファイルが並びます。
-          ファイル名を1回タップしてから「選択」を押してください（2回続けてタップでも選べます）。
-          フォルダから探すときは上のタブを切り替え、フォルダを2回続けてタップすると中に入れます。
+          初回だけGoogleログインがあります。ログイン状態はこの端末のブラウザに保存され、
+          次に開いたときもそのまま使えます。ファイル一覧が全画面で開きます。
+          フォルダは1回タップで開き、ファイルは1回タップで選べます。
+          上の検索や「最近のファイル」からも探せます。
           選んだファイルは「リンクを知っている全員が閲覧できる」設定になります（編集はできません）。
+          ログインではGoogleドライブ全体へのアクセス許可を求められますが、
+          このページが行うのはファイル名の一覧表示と、選んだファイルの共有設定だけです。
         </p>
         <div id="accountRow" class="account-row" hidden>
           <span>Googleログイン済み</span>
@@ -315,9 +391,9 @@
           <input id="importHistoryFile" type="file" accept=".json,application/json" hidden />
         </div>
         <p class="note">
-          一覧はこのページを開いている間だけ保持され、閉じたり再読み込みしたりすると消えます。
-          残しておきたいときは「履歴をエクスポート」でファイルに保存し、次に開いたときに
-          「履歴をインポート」でそのファイルを読み込んでください。別の端末へ移すときも同じ方法が使えます。
+          一覧はこの端末のブラウザに保存され、ページを閉じても残ります（ログアウトしても消えません）。
+          別の端末へ移したいときは「履歴をエクスポート」でファイルに保存し、
+          その端末で「履歴をインポート」から読み込んでください。
         </p>
       </section>
 
@@ -325,10 +401,18 @@
         <summary>うまくいかないとき・注意</summary>
         <ul>
           <li>
-            <strong>タップしても反応しないように見えるとき：</strong>
-            フォルダは1回タップしただけでは選択状態になるだけで、中には入れません。
-            2回続けてタップするとフォルダが開きます。ファイルは1回タップしてから
-            「選択」を押すか、2回続けてタップしてください。
+            <strong>ファイルの探し方：</strong>
+            一覧は全画面で開きます。フォルダは1回タップで中に入り、
+            ファイルは1回タップで選べます（選んだ時点で共有設定が始まります）。
+            上の検索欄にファイル名の一部を入れると検索でき、
+            「最近のファイル」タブでは新しく更新したファイルから並びます。
+            フォルダの中では、上のパンくず（場所の表示）をタップすると上の階層に戻れます。
+          </li>
+          <li>
+            <strong>ログイン時のアクセス許可について：</strong>
+            ファイル一覧を表示するために、Googleドライブ全体へのアクセス許可を求められます。
+            このページが行うのはファイル名の一覧表示と、選んだファイルの共有設定（とその解除）だけで、
+            ファイルの中身を開いたり、書き換えたり、削除したりはしません。
           </li>
           <li>
             <strong>ログインできないとき：</strong>
@@ -347,10 +431,11 @@
           </li>
           <li>
             <strong>過去に作ったQRの一覧について：</strong>
-            一覧はページを開いている間だけ表示されます。閉じる前に「履歴をエクスポート」で
-            ファイルに保存しておくと、次回「履歴をインポート」で読み込んで続きから使えます。
-            共有設定そのものはGoogleドライブ側に残るので、エクスポートし忘れても
-            配ったQRコードが使えなくなることはありません。
+            一覧とログイン状態はこの端末のブラウザに保存され、ページを閉じても残ります。
+            ブラウザの履歴・サイトデータを消すと一覧も消えますが、
+            共有設定そのものはGoogleドライブ側に残るので、配ったQRコードが
+            使えなくなることはありません。別の端末へ移すときは
+            「履歴をエクスポート」「履歴をインポート」を使ってください。
           </li>
           <li>
             <strong>ファイルの中身について：</strong>
@@ -391,6 +476,38 @@
       </div>
     </div>
 
+    <div id="browserOverlay" class="browser" hidden role="dialog" aria-modal="true"
+         aria-labelledby="browserTitle" tabindex="-1">
+      <div class="browser-head">
+        <div class="browser-title-row">
+          <button id="browserBack" class="icon-btn" type="button"
+                  aria-label="上のフォルダへ戻る" hidden>&#8249;</button>
+          <h2 id="browserTitle" class="browser-title">ファイルを選ぶ</h2>
+          <button id="browserClose" class="icon-btn" type="button" aria-label="閉じる">&#10005;</button>
+        </div>
+        <div class="search-row">
+          <input id="browserSearch" class="search-input" type="search"
+                 placeholder="ファイル名で検索" aria-label="ファイル名で検索"
+                 autocomplete="off" enterkeyhint="search" />
+          <button id="browserSearchClear" class="search-clear" type="button"
+                  aria-label="検索を消す" hidden>&#10005;</button>
+        </div>
+        <div class="tabs" role="tablist" aria-label="表示の切り替え">
+          <button id="tabRecent" class="tab" type="button" role="tab" aria-selected="true">最近のファイル</button>
+          <button id="tabDrive" class="tab" type="button" role="tab" aria-selected="false">マイドライブ</button>
+        </div>
+        <nav id="browserCrumbs" class="crumbs" aria-label="フォルダの場所" hidden></nav>
+      </div>
+      <div id="browserBody" class="browser-body">
+        <p id="browserViewLabel" class="view-label" hidden></p>
+        <ul id="fileList" class="file-list"></ul>
+        <div id="browserMsg" class="browser-msg" hidden></div>
+        <div id="moreWrap" class="more-wrap" hidden>
+          <button id="moreBtn" class="more-btn" type="button">もっと読み込む</button>
+        </div>
+      </div>
+    </div>
+
     <div id="printSheet" aria-hidden="true">
       <img id="printImg" alt="" />
       <p id="printName" class="p-name"></p>
@@ -400,7 +517,6 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="https://apis.google.com/js/api.js" async defer></script>
     <script>
       //---------------------------------------------------------------------
 //
@@ -2707,9 +2823,15 @@ var qrcode = function() {
 
         var CONFIG = {
           clientId: "833722419134-c2r5d2kalvetj0e8p5edavtdi811lnae.apps.googleusercontent.com",
-          apiKey: "AIzaSyBxw1oGAOqM3-woWlm0FosIrUZt0GkLJlk",
-          appId: "833722419134",
-          scope: "https://www.googleapis.com/auth/drive.file"
+          // The full Drive scope is required now that the Google Picker is
+          // gone: drive.file only exposes files the user opened through the
+          // Picker, so it cannot list the Drive for the built-in browser,
+          // and permissions.create on an arbitrary file accepts only the
+          // drive / drive.file scopes. This page only lists file names and
+          // changes sharing on the file the user taps. The scope must also
+          // be added on the OAuth consent screen in Google Cloud Console,
+          // and users have to consent again after this change.
+          scope: "https://www.googleapis.com/auth/drive"
         };
 
         var pickBtn = document.getElementById("pickBtn");
@@ -2726,16 +2848,83 @@ var qrcode = function() {
         var importHistoryBtn = document.getElementById("importHistoryBtn");
         var importHistoryFile = document.getElementById("importHistoryFile");
         var toastEl = document.getElementById("toast");
+        var browserOverlay = document.getElementById("browserOverlay");
+        var browserBack = document.getElementById("browserBack");
+        var browserClose = document.getElementById("browserClose");
+        var browserSearch = document.getElementById("browserSearch");
+        var browserSearchClear = document.getElementById("browserSearchClear");
+        var tabRecent = document.getElementById("tabRecent");
+        var tabDrive = document.getElementById("tabDrive");
+        var browserCrumbs = document.getElementById("browserCrumbs");
+        var browserBody = document.getElementById("browserBody");
+        var browserViewLabel = document.getElementById("browserViewLabel");
+        var fileList = document.getElementById("fileList");
+        var browserMsg = document.getElementById("browserMsg");
+        var moreWrap = document.getElementById("moreWrap");
+        var moreBtn = document.getElementById("moreBtn");
 
         var tokenClient = null;
         var accessToken = null;
         var tokenExpiresAt = 0;
-        var pendingAuth = null; // {resolve, reject, promise, timer}
+        var pendingAuth = null; // {resolve, reject, promise, timer, epoch}
+        var authEpoch = 0; // bumped on logout so stale token replies are dropped
+        var storedTokenExpired = false; // a previous login exists but its token lapsed
+        var lastSilentAuthPromise = null; // the automatic re-login attempt, if any
         var busy = false;
         var currentEntry = null;
-        // History lives only in memory for this page session. It is kept
-        // across visits by exporting it to a file and importing it back.
+        // History is kept in this browser's localStorage so it survives
+        // closing the page. Export/import still moves it between devices.
         var historyEntries = [];
+
+        // ---------- localStorage (login state + history) ----------
+        // Everything stays on this device; nothing is sent anywhere.
+        // Storage may be unavailable (private mode, blocked cookies), so
+        // every access is guarded and the page keeps working without it.
+
+        var TOKEN_STORAGE_KEY = "drive-qr-maker:token";
+        var HISTORY_STORAGE_KEY = "drive-qr-maker:history";
+
+        function storageRead(key) {
+          try { return window.localStorage.getItem(key); } catch (e) { return null; }
+        }
+        function storageWrite(key, value) {
+          try { window.localStorage.setItem(key, value); } catch (e) { /* keep going in memory */ }
+        }
+        function storageRemove(key) {
+          try { window.localStorage.removeItem(key); } catch (e) { /* nothing to do */ }
+        }
+
+        function persistToken() {
+          storageWrite(TOKEN_STORAGE_KEY, JSON.stringify({
+            accessToken: accessToken,
+            expiresAt: tokenExpiresAt
+          }));
+        }
+
+        function clearPersistedToken() {
+          storageRemove(TOKEN_STORAGE_KEY);
+        }
+
+        // Restore the login from a previous visit. A still-valid token is
+        // used as-is; an expired one only marks that this browser logged
+        // in before, so init can try a silent re-acquire once GIS loads.
+        function restorePersistedToken() {
+          var raw = storageRead(TOKEN_STORAGE_KEY);
+          if (!raw) return;
+          try {
+            var data = JSON.parse(raw);
+            if (data && typeof data.accessToken === "string" && data.accessToken &&
+                typeof data.expiresAt === "number") {
+              if (Date.now() < data.expiresAt) {
+                accessToken = data.accessToken;
+                tokenExpiresAt = data.expiresAt;
+                accountRow.hidden = false;
+                return;
+              }
+              storedTokenExpired = true;
+            }
+          } catch (e) { /* corrupted value; treat as never logged in */ }
+        }
         var toastTimer = null;
 
         // ---------- small helpers ----------
@@ -2793,6 +2982,10 @@ var qrcode = function() {
           if (!err) return "うまくいきませんでした。もう一度お試しください。";
           if (err.userMessage) return err.userMessage;
           var reason = (err.reason || "") + " " + (err.message || "");
+          if (err.status === 403 && /insufficient|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(reason)) {
+            return "Googleドライブへのアクセス許可が足りません。" +
+              "ログアウトしてからもう一度ログインし、許可画面で許可してください。";
+          }
           if (err.status === 403 && /sharing|domain|policy|notAllowed/i.test(reason)) {
             return "このアカウントでは「リンクを知っている全員」への共有が許可されていません。" +
               "学校のアカウントの場合は管理者の設定による可能性があります。";
@@ -2810,7 +3003,7 @@ var qrcode = function() {
             (err.message ? "（" + err.message + "）" : "");
         }
 
-        // ---------- history (in memory only; export/import to keep) ----------
+        // ---------- history (localStorage; export/import to move devices) ----------
 
         function sanitizeHistoryEntry(e) {
           if (!e || typeof e.fileId !== "string" || !e.fileId ||
@@ -2833,10 +3026,26 @@ var qrcode = function() {
           return historyEntries.slice();
         }
 
+        function readStoredHistory() {
+          var raw = storageRead(HISTORY_STORAGE_KEY);
+          if (!raw) return [];
+          try {
+            var data = JSON.parse(raw);
+            var list = Array.isArray(data) ? data
+              : (data && Array.isArray(data.entries) ? data.entries : []);
+            return list.map(sanitizeHistoryEntry)
+              .filter(function (e) { return e !== null; });
+          } catch (e) {
+            return [];
+          }
+        }
+
         function saveHistory(list) {
           historyEntries = (Array.isArray(list) ? list : [])
             .map(sanitizeHistoryEntry)
-            .filter(function (e) { return e !== null; });
+            .filter(function (e) { return e !== null; })
+            .slice(0, 200);
+          storageWrite(HISTORY_STORAGE_KEY, JSON.stringify(historyEntries));
         }
 
         function upsertHistory(entry) {
@@ -3234,7 +3443,10 @@ var qrcode = function() {
             return Promise.resolve(accessToken);
           }
           if (pendingAuth) return pendingAuth.promise;
-          var pending = { resolve: null, reject: null, promise: null, timer: null };
+          var pending = {
+            resolve: null, reject: null, promise: null, timer: null,
+            epoch: authEpoch
+          };
           pending.promise = new Promise(function (resolve, reject) {
             pending.resolve = resolve;
             pending.reject = reject;
@@ -3264,15 +3476,20 @@ var qrcode = function() {
 
         function onTokenResponse(resp) {
           if (resp && resp.access_token) {
+            var pending = takePendingAuth();
+            // A token nobody is waiting for (or one requested before a
+            // logout) is stale; adopting it would undo the logout.
+            if (!pending || pending.epoch !== authEpoch) return;
             accessToken = resp.access_token;
             var ttl = (resp.expires_in ? Number(resp.expires_in) : 3600) - 60;
             tokenExpiresAt = Date.now() + Math.max(ttl, 60) * 1000;
+            storedTokenExpired = false;
+            persistToken();
             accountRow.hidden = false;
             if (statusEl.textContent === "ログインがキャンセルされました。") {
               setStatus("", null);
             }
-            var pending = takePendingAuth();
-            if (pending) pending.resolve(accessToken);
+            pending.resolve(accessToken);
             return;
           }
           var pendingErr = takePendingAuth();
@@ -3313,6 +3530,7 @@ var qrcode = function() {
         document.getElementById("switchBtn").addEventListener("click", function () {
           setStatus("アカウントを選んでください…", "info");
           ensureToken("select_account", true).then(function () {
+            resetBrowser();
             setStatus("アカウントを切り替えました。ファイルを選んでください。", "success");
           }).catch(function (err) {
             setStatus(friendlyError(err), "error");
@@ -3321,9 +3539,20 @@ var qrcode = function() {
 
         document.getElementById("logoutBtn").addEventListener("click", function () {
           var token = accessToken;
+          authEpoch += 1; // drop any token reply still in flight
+          var pending = takePendingAuth();
+          if (pending) {
+            var cancelled = new Error("logged out");
+            cancelled.userMessage = "ログインがキャンセルされました。";
+            pending.reject(cancelled);
+          }
           accessToken = null;
           tokenExpiresAt = 0;
+          storedTokenExpired = false;
+          clearPersistedToken();
           accountRow.hidden = true;
+          if (browser.open) closeBrowser();
+          resetBrowser();
           if (token && window.google && google.accounts && google.accounts.oauth2) {
             google.accounts.oauth2.revoke(token, function () {});
           }
@@ -3342,8 +3571,11 @@ var qrcode = function() {
           }
           return fetch("https://www.googleapis.com/drive/v3" + path, init).then(function (resp) {
             if (resp.status === 401 && !retried) {
+              // The token was revoked or expired early; forget the saved
+              // copy too, then re-acquire (which saves the fresh token).
               accessToken = null;
               tokenExpiresAt = 0;
+              clearPersistedToken();
               return ensureToken("").then(function () {
                 return driveFetch(path, options, true);
               });
@@ -3482,12 +3714,355 @@ var qrcode = function() {
           if (currentEntry) reshare(currentEntry);
         });
 
-        // ---------- Picker ----------
+        // ---------- file browser (Drive API, no Google Picker) ----------
+        // The Google Picker needed a double tap to open folders and did not
+        // respond reliably to taps in Safari, so files are listed with the
+        // Drive API and rendered here: one tap opens a folder, one tap
+        // selects a file. Full-screen, with search, recent files and a
+        // breadcrumb trail.
 
-        function onPicked(doc) {
+        var FOLDER_MIME = "application/vnd.google-apps.folder";
+        var SHORTCUT_MIME = "application/vnd.google-apps.shortcut";
+        var ROOT_FOLDER = { id: "root", name: "マイドライブ" };
+        var browser = {
+          open: false,
+          view: "recent", // "recent" | "folder" | "search"
+          stack: [ROOT_FOLDER],
+          query: "",
+          prevView: null, // view to return to when the search is cleared
+          nextPageToken: null,
+          loading: false,
+          seq: 0, // invalidates stale list responses
+          searchTimer: null
+        };
+
+        function resetBrowser() {
+          browser.view = "recent";
+          browser.stack = [ROOT_FOLDER];
+          browser.query = "";
+          browser.prevView = null;
+          browser.nextPageToken = null;
+          browserSearch.value = "";
+          browserSearchClear.hidden = true;
+        }
+
+        function fileTypeLabel(mime) {
+          if (mime === FOLDER_MIME) return "フォルダ";
+          if (mime === "application/vnd.google-apps.document") return "ドキュメント";
+          if (mime === "application/vnd.google-apps.spreadsheet") return "スプレッドシート";
+          if (mime === "application/vnd.google-apps.presentation") return "プレゼンテーション";
+          if (mime === "application/vnd.google-apps.form") return "フォーム";
+          if (mime === "application/vnd.google-apps.drawing") return "図形描画";
+          if (mime === "application/pdf") return "PDF";
+          if (mime && mime.indexOf("image/") === 0) return "画像";
+          if (mime && mime.indexOf("video/") === 0) return "動画";
+          if (mime && mime.indexOf("audio/") === 0) return "音声";
+          if (mime && mime.indexOf("text/") === 0) return "テキスト";
+          return "ファイル";
+        }
+
+        function fileIconSvg(mime, isShortcut) {
+          var svg;
+          if (mime === FOLDER_MIME) {
+            svg = '<svg viewBox="0 0 48 48" aria-hidden="true">' +
+              '<path fill="#fbbc04" d="M4 12a4 4 0 0 1 4-4h10l4 5h18a4 4 0 0 1 4 4v2H4z"/>' +
+              '<path fill="#f9ab00" d="M4 19h40l-3.1 17.7A4 4 0 0 1 36.9 40H10a4 4 0 0 1-3.9-3.2z"/>' +
+              "</svg>";
+          } else {
+            var color = "#80868b";
+            if (mime === "application/vnd.google-apps.document") color = "#4285f4";
+            else if (mime === "application/vnd.google-apps.spreadsheet") color = "#34a853";
+            else if (mime === "application/vnd.google-apps.presentation") color = "#f9ab00";
+            else if (mime === "application/vnd.google-apps.form") color = "#673ab7";
+            else if (mime === "application/pdf") color = "#ea4335";
+            else if (mime && mime.indexOf("image/") === 0) color = "#a142f4";
+            else if (mime && mime.indexOf("video/") === 0) color = "#d93025";
+            else if (mime && mime.indexOf("audio/") === 0) color = "#e8710a";
+            svg = '<svg viewBox="0 0 48 48" aria-hidden="true">' +
+              '<path fill="' + color + '" d="M12 4h16l10 10v26a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z"/>' +
+              '<path fill="rgba(255,255,255,0.45)" d="M28 4l10 10H28z"/>' +
+              '<rect x="15" y="22" width="18" height="3" rx="1.5" fill="#fff"/>' +
+              '<rect x="15" y="29" width="18" height="3" rx="1.5" fill="#fff"/>' +
+              '<rect x="15" y="36" width="11" height="3" rx="1.5" fill="#fff"/>' +
+              "</svg>";
+          }
+          if (isShortcut) {
+            svg = svg.replace("</svg>",
+              '<circle cx="38" cy="38" r="8" fill="#fff" stroke="#9aa0a6"/>' +
+              '<path d="M34.5 41.5L41 35M36 35h5v5" stroke="#5f6368" stroke-width="2" fill="none"/></svg>');
+          }
+          return svg;
+        }
+
+        function formatSize(size) {
+          var n = Number(size);
+          if (!isFinite(n) || n <= 0) return "";
+          if (n < 1024) return n + " B";
+          if (n < 1024 * 1024) return Math.round(n / 1024) + " KB";
+          if (n < 1024 * 1024 * 1024) {
+            return (Math.round(n / (1024 * 1024) * 10) / 10) + " MB";
+          }
+          return (Math.round(n / (1024 * 1024 * 1024) * 10) / 10) + " GB";
+        }
+
+        function escapeDriveQuery(text) {
+          return text.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        }
+
+        function listParams(pageToken) {
+          var params = new URLSearchParams();
+          params.set("pageSize", "50");
+          params.set("supportsAllDrives", "true");
+          params.set("includeItemsFromAllDrives", "true");
+          params.set("fields",
+            "nextPageToken,files(id,name,mimeType,modifiedTime,size," +
+            "shortcutDetails(targetId,targetMimeType))");
+          if (browser.view === "recent") {
+            params.set("q", "trashed = false and mimeType != '" + FOLDER_MIME + "'");
+            params.set("orderBy", "modifiedTime desc");
+          } else if (browser.view === "search") {
+            params.set("q", "name contains '" + escapeDriveQuery(browser.query) +
+              "' and trashed = false");
+            params.set("orderBy", "modifiedTime desc");
+          } else {
+            var folder = browser.stack[browser.stack.length - 1];
+            params.set("q", "'" + escapeDriveQuery(folder.id) +
+              "' in parents and trashed = false");
+            params.set("orderBy", "folder,name");
+          }
+          if (pageToken) params.set("pageToken", pageToken);
+          return params.toString();
+        }
+
+        function syncBrowserChrome() {
+          tabRecent.setAttribute("aria-selected",
+            browser.view === "recent" ? "true" : "false");
+          tabDrive.setAttribute("aria-selected",
+            browser.view === "folder" ? "true" : "false");
+          browserBack.hidden =
+            !(browser.view === "folder" && browser.stack.length > 1);
+          if (browser.view === "search") {
+            browserViewLabel.textContent = "「" + browser.query + "」の検索結果";
+            browserViewLabel.hidden = false;
+          } else {
+            browserViewLabel.hidden = true;
+          }
+          browserCrumbs.textContent = "";
+          if (browser.view !== "folder") {
+            browserCrumbs.hidden = true;
+            return;
+          }
+          browserCrumbs.hidden = false;
+          browser.stack.forEach(function (folder, index) {
+            if (index > 0) {
+              var sep = document.createElement("span");
+              sep.className = "crumb-sep";
+              sep.textContent = "›";
+              sep.setAttribute("aria-hidden", "true");
+              browserCrumbs.appendChild(sep);
+            }
+            if (index === browser.stack.length - 1) {
+              var current = document.createElement("span");
+              current.className = "crumb current";
+              current.setAttribute("aria-current", "page");
+              current.textContent = folder.name;
+              browserCrumbs.appendChild(current);
+            } else {
+              var crumb = document.createElement("button");
+              crumb.type = "button";
+              crumb.className = "crumb";
+              crumb.textContent = folder.name;
+              crumb.addEventListener("click", function () {
+                if (browser.loading) return;
+                browser.stack = browser.stack.slice(0, index + 1);
+                loadBrowserPage(false);
+              });
+              browserCrumbs.appendChild(crumb);
+            }
+          });
+        }
+
+        function showBrowserMsg(kind, message, onRetry) {
+          browserMsg.textContent = "";
+          if (kind === "loading") {
+            var spinner = document.createElement("div");
+            spinner.className = "spinner";
+            spinner.setAttribute("aria-hidden", "true");
+            browserMsg.appendChild(spinner);
+          }
+          var text = document.createElement("div");
+          text.textContent = message;
+          browserMsg.appendChild(text);
+          if (onRetry) {
+            var retry = document.createElement("button");
+            retry.type = "button";
+            retry.textContent = "再試行";
+            retry.addEventListener("click", onRetry);
+            browserMsg.appendChild(retry);
+          }
+          browserMsg.hidden = false;
+        }
+
+        function emptyMessage() {
+          if (browser.view === "search") {
+            return "「" + browser.query + "」に一致するファイル・フォルダがありません。";
+          }
+          if (browser.view === "recent") return "最近のファイルがありません。";
+          return "このフォルダは空です。";
+        }
+
+        function renderFileRow(file, isSharedDrive) {
+          var isShortcut = file.mimeType === SHORTCUT_MIME &&
+            file.shortcutDetails && file.shortcutDetails.targetId;
+          var targetId = isShortcut ? file.shortcutDetails.targetId : file.id;
+          var targetMime = isShortcut
+            ? (file.shortcutDetails.targetMimeType || file.mimeType)
+            : file.mimeType;
+          var isFolder = isSharedDrive || targetMime === FOLDER_MIME;
+
+          var li = document.createElement("li");
+          var row = document.createElement("button");
+          row.type = "button";
+          row.className = "file-row";
+
+          var icon = document.createElement("span");
+          icon.className = "file-icon";
+          icon.innerHTML = fileIconSvg(isFolder ? FOLDER_MIME : targetMime, isShortcut);
+          row.appendChild(icon);
+
+          var main = document.createElement("span");
+          main.className = "file-main";
+          var name = document.createElement("span");
+          name.className = "file-name-text";
+          name.textContent = file.name || "（名前なし）";
+          main.appendChild(name);
+          var metaParts = [isSharedDrive ? "共有ドライブ" : fileTypeLabel(targetMime)];
+          if (file.modifiedTime) {
+            var modified = formatDate(Date.parse(file.modifiedTime));
+            if (modified) metaParts.push(modified + " 更新");
+          }
+          var size = formatSize(file.size);
+          if (size) metaParts.push(size);
+          var meta = document.createElement("span");
+          meta.className = "file-meta";
+          meta.style.display = "block";
+          meta.textContent = metaParts.join(" ・ ");
+          main.appendChild(meta);
+          row.appendChild(main);
+
+          if (isFolder) {
+            var chevron = document.createElement("span");
+            chevron.className = "file-chevron";
+            chevron.textContent = "›";
+            chevron.setAttribute("aria-hidden", "true");
+            row.appendChild(chevron);
+          }
+
+          row.addEventListener("click", function () {
+            if (browser.loading) return;
+            if (isFolder) {
+              openFolder(targetId, file.name || "（名前なし）");
+            } else {
+              selectFile({ id: targetId, name: file.name });
+            }
+          });
+          li.appendChild(row);
+          return li;
+        }
+
+        function loadBrowserPage(append) {
+          var seq = ++browser.seq;
+          browser.loading = true;
+          syncBrowserChrome();
+          if (append) {
+            moreBtn.disabled = true;
+            moreBtn.textContent = "読み込み中…";
+          } else {
+            browser.nextPageToken = null;
+            moreWrap.hidden = true;
+            fileList.textContent = "";
+            browserBody.scrollTop = 0;
+            showBrowserMsg("loading", "読み込み中…", null);
+          }
+          var isRoot = browser.view === "folder" && browser.stack.length === 1 &&
+            browser.stack[0].id === "root";
+          var listPromise = driveFetch(
+            "/files?" + listParams(append ? browser.nextPageToken : null)
+          );
+          // Shared drives sit next to My Drive at the root, like the
+          // Picker's SUPPORT_DRIVES view did.
+          var drivesPromise = (!append && isRoot)
+            ? driveFetch("/drives?pageSize=100&fields=drives(id,name)")
+                .catch(function () { return { drives: [] }; })
+            : Promise.resolve(null);
+          Promise.all([listPromise, drivesPromise]).then(function (results) {
+            if (seq !== browser.seq) return;
+            browser.loading = false;
+            browserMsg.hidden = true;
+            var data = results[0] || {};
+            var drives = results[1] && results[1].drives;
+            if (drives) {
+              drives.forEach(function (drive) {
+                fileList.appendChild(renderFileRow(drive, true));
+              });
+            }
+            (data.files || []).forEach(function (file) {
+              fileList.appendChild(renderFileRow(file, false));
+            });
+            browser.nextPageToken = data.nextPageToken || null;
+            moreWrap.hidden = !browser.nextPageToken;
+            moreBtn.disabled = false;
+            moreBtn.textContent = "もっと読み込む";
+            if (!fileList.children.length) {
+              showBrowserMsg("empty", emptyMessage(), null);
+            }
+            syncBrowserChrome();
+          }).catch(function (err) {
+            if (seq !== browser.seq) return;
+            browser.loading = false;
+            moreBtn.disabled = false;
+            moreBtn.textContent = "もっと読み込む";
+            if (append) {
+              toast(friendlyError(err));
+            } else {
+              showBrowserMsg("error", friendlyError(err), function () {
+                loadBrowserPage(false);
+              });
+            }
+            syncBrowserChrome();
+          });
+        }
+
+        function clearSearchInput() {
+          browserSearch.value = "";
+          browserSearchClear.hidden = true;
+          browser.query = "";
+          browser.prevView = null;
+          if (browser.searchTimer) {
+            clearTimeout(browser.searchTimer);
+            browser.searchTimer = null;
+          }
+        }
+
+        function openFolder(id, name) {
+          var fromFolderView = browser.view === "folder";
+          clearSearchInput();
+          if (fromFolderView) {
+            browser.stack.push({ id: id, name: name });
+          } else {
+            // Opened from search / recent: the exact path is unknown, so
+            // the breadcrumb starts at My Drive.
+            browser.stack = [ROOT_FOLDER, { id: id, name: name }];
+          }
+          browser.view = "folder";
+          loadBrowserPage(false);
+        }
+
+        function selectFile(file) {
+          closeBrowser();
           setBusy(true, "共有設定をしています…");
-          setStatus("「" + (doc.name || "") + "」を共有しています…", "info");
-          shareFile(doc.id, doc.name).then(function (entry) {
+          setStatus("「" + (file.name || "") + "」を共有しています…", "info");
+          shareFile(file.id, file.name).then(function (entry) {
             upsertHistory(entry);
             showResult(entry, true);
             setStatus("できました。下のQRコードを保存・コピーしてください。", "success");
@@ -3498,95 +4073,141 @@ var qrcode = function() {
           });
         }
 
-        function makeDocsView(includeFolders, label) {
-          var view = new google.picker.DocsView(google.picker.ViewId.DOCS)
-            .setIncludeFolders(includeFolders)
-            .setSelectFolderEnabled(false);
-          // LIST mode instead of the default GRID: rows are taller tap
-          // targets and more files fit on the first screen.
-          if (google.picker.DocsViewMode && google.picker.DocsViewMode.LIST &&
-              typeof view.setMode === "function") {
-            view.setMode(google.picker.DocsViewMode.LIST);
-          }
-          if (typeof view.setLabel === "function") {
-            try { view.setLabel(label); } catch (e) { /* label is cosmetic */ }
-          }
-          return view;
+        function openBrowser() {
+          browser.open = true;
+          browserOverlay.hidden = false;
+          document.body.style.overflow = "hidden";
+          loadBrowserPage(false);
+          browserOverlay.focus();
         }
 
-        function openPicker() {
-          // Files first, folders second. With a folders-first root view on
-          // Safari, a single tap only highlights a folder (opening it needs
-          // a double tap) and "Select" stays disabled because folders
-          // cannot be picked, so the list looks completely unresponsive.
-          // A files-only first view shows files immediately and a single
-          // tap + "Select" (or a double tap) picks one; folder browsing
-          // stays available as the second tab.
-          var builder = new google.picker.PickerBuilder()
-            .setAppId(CONFIG.appId)
-            .setOAuthToken(accessToken)
-            .setDeveloperKey(CONFIG.apiKey)
-            .addView(makeDocsView(false, "最近のファイル"))
-            .addView(makeDocsView(true, "フォルダから探す"))
-            .enableFeature(google.picker.Feature.SUPPORT_DRIVES)
-            .setTitle("ファイルを選んでください")
-            .setCallback(function (data) {
-              if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
-                onPicked(data.docs[0]);
-              } else if (data.action === google.picker.Action.CANCEL) {
-                setStatus("ファイル選択をキャンセルしました。", "info");
-              }
-            });
-          if (typeof builder.setLocale === "function") builder.setLocale("ja");
-          // Ask for the whole screen. Google clamps setSize() to
-          // (566,350)-(1051,650); the .picker-dialog CSS above stretches
-          // the dialog to the real screen size on phones/tablets.
-          var vw = Math.round(
-            (window.visualViewport && window.visualViewport.width) ||
-            window.innerWidth || 1051
-          );
-          var vh = Math.round(
-            (window.visualViewport && window.visualViewport.height) ||
-            window.innerHeight || 650
-          );
-          if (typeof builder.setSize === "function") builder.setSize(vw, vh);
-          builder.build().setVisible(true);
+        function closeBrowser() {
+          browser.open = false;
+          browser.seq += 1; // drop any list response still in flight
+          browser.loading = false;
+          browserOverlay.hidden = true;
+          document.body.style.overflow = "";
+          pickBtn.focus();
         }
+
+        function showTab(view) {
+          clearSearchInput();
+          if (view === "recent") {
+            browser.view = "recent";
+          } else {
+            browser.view = "folder";
+            browser.stack = [ROOT_FOLDER];
+          }
+          loadBrowserPage(false);
+        }
+
+        function applySearch() {
+          var query = browserSearch.value.trim();
+          browserSearchClear.hidden = !browserSearch.value;
+          if (!query) {
+            if (browser.view === "search" && browser.prevView) {
+              browser.view = browser.prevView.view;
+              browser.stack = browser.prevView.stack;
+              browser.prevView = null;
+              browser.query = "";
+              loadBrowserPage(false);
+            }
+            return;
+          }
+          if (browser.view !== "search") {
+            browser.prevView = { view: browser.view, stack: browser.stack.slice() };
+          }
+          browser.view = "search";
+          browser.query = query;
+          loadBrowserPage(false);
+        }
+
+        browserClose.addEventListener("click", closeBrowser);
+        browserBack.addEventListener("click", function () {
+          if (browser.loading || browser.stack.length <= 1) return;
+          browser.stack.pop();
+          loadBrowserPage(false);
+        });
+        tabRecent.addEventListener("click", function () { showTab("recent"); });
+        tabDrive.addEventListener("click", function () { showTab("folder"); });
+        moreBtn.addEventListener("click", function () {
+          if (!browser.loading && browser.nextPageToken) loadBrowserPage(true);
+        });
+        browserSearch.addEventListener("input", function () {
+          browserSearchClear.hidden = !browserSearch.value;
+          if (browser.searchTimer) clearTimeout(browser.searchTimer);
+          browser.searchTimer = setTimeout(applySearch, 450);
+        });
+        browserSearch.addEventListener("keydown", function (e) {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          if (browser.searchTimer) {
+            clearTimeout(browser.searchTimer);
+            browser.searchTimer = null;
+          }
+          applySearch();
+        });
+        browserSearchClear.addEventListener("click", function () {
+          browserSearch.value = "";
+          applySearch();
+          browserSearch.focus();
+        });
+        document.addEventListener("keydown", function (e) {
+          if (browser.open && e.key === "Escape") closeBrowser();
+        });
 
         pickBtn.addEventListener("click", function () {
           if (busy || !tokenClient) return;
-          setStatus(accessToken ? "ファイル選択を開いています…" : "Googleログインを確認しています…", "info");
-          ensureToken("").then(function () {
-            if (window.google && google.picker && google.picker.PickerBuilder) {
-              setStatus("", null);
-              openPicker();
+          setStatus(accessToken ? "ファイル一覧を開いています…" : "Googleログインを確認しています…", "info");
+          var attempt = ensureToken("");
+          attempt.then(function () {
+            setStatus("", null);
+            openBrowser();
+          }).catch(function (err) {
+            if (attempt === lastSilentAuthPromise) {
+              // The automatic silent re-login was still running when the
+              // button was tapped and it failed (browsers block its popup
+              // without a tap). Retry once, now inside this tap.
+              lastSilentAuthPromise = null;
+              ensureToken("").then(function () {
+                setStatus("", null);
+                openBrowser();
+              }).catch(function (retryErr) {
+                setStatus(friendlyError(retryErr), "error");
+              });
               return;
             }
-            // Picker module still loading (slow network / Safari): load it
-            // now instead of leaving the tap with no visible response.
-            setStatus("ファイル選択を開いています…", "info");
-            gapi.load("picker", function () {
-              setStatus("", null);
-              try {
-                openPicker();
-              } catch (err) {
-                setStatus(friendlyError(err), "error");
-              }
-            });
-          }).catch(function (err) {
             setStatus(friendlyError(err), "error");
           });
         });
 
-        // ---------- init: wait for Google scripts ----------
+        // ---------- init: restore saved state, wait for the Google script ----------
 
+        historyEntries = readStoredHistory();
+        restorePersistedToken();
         renderHistory();
+
+        // Keep open tabs in sync: history edits and login/logout in
+        // another tab show up here without a reload.
+        window.addEventListener("storage", function (e) {
+          if (e.key === HISTORY_STORAGE_KEY) {
+            historyEntries = readStoredHistory();
+            renderHistory();
+          } else if (e.key === TOKEN_STORAGE_KEY) {
+            if (!e.newValue) {
+              accessToken = null;
+              tokenExpiresAt = 0;
+              accountRow.hidden = true;
+            } else {
+              restorePersistedToken();
+            }
+          }
+        });
 
         var initStarted = Date.now();
         var initTimer = setInterval(function () {
           var gisReady = window.google && google.accounts && google.accounts.oauth2;
-          var gapiReady = window.gapi && typeof gapi.load === "function";
-          if (gisReady && gapiReady) {
+          if (gisReady) {
             clearInterval(initTimer);
             tokenClient = google.accounts.oauth2.initTokenClient({
               client_id: CONFIG.clientId,
@@ -3594,14 +4215,15 @@ var qrcode = function() {
               callback: onTokenResponse,
               error_callback: onTokenError
             });
-            gapi.load("picker", function () {
-              setBusy(false);
-            });
-            // If picker module load stalls, still enable after a grace period;
-            // openPicker would fail visibly rather than leaving a dead button.
-            setTimeout(function () {
-              if (pickBtn.disabled && !busy) setBusy(false);
-            }, 6000);
+            setBusy(false);
+            if (storedTokenExpired && !accessToken) {
+              // Logged in on a previous visit but the saved token has
+              // expired: try to re-acquire one silently. If the browser
+              // blocks the popup or consent is needed again, stay quiet —
+              // tapping the button starts the login as usual.
+              lastSilentAuthPromise = ensureToken("");
+              lastSilentAuthPromise.catch(function () { /* silent by design */ });
+            }
           } else if (Date.now() - initStarted > 15000) {
             clearInterval(initTimer);
             pickBtn.disabled = false;
