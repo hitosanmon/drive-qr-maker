@@ -244,7 +244,8 @@
       <section class="card pick-card">
         <button id="pickBtn" class="primary" disabled>読み込み中…</button>
         <p class="note">
-          初回だけGoogleログインがあります。選んだファイルは
+          初回だけGoogleログインがあります。開いた一覧ではフォルダをタップすると中に入れます。
+          ファイルを選ぶと「選択」ボタンが押せるようになります。選んだファイルは
           「リンクを知っている全員が閲覧できる」設定になります（編集はできません）。
         </p>
         <div id="accountRow" class="account-row" hidden>
@@ -2698,7 +2699,7 @@ var qrcode = function() {
         var tokenClient = null;
         var accessToken = null;
         var tokenExpiresAt = 0;
-        var pendingAuth = null; // {resolve, reject}
+        var pendingAuth = null; // {resolve, reject, promise, timer}
         var busy = false;
         var currentEntry = null;
         // History lives only in memory for this page session. It is kept
@@ -3201,28 +3202,50 @@ var qrcode = function() {
           if (!force && accessToken && Date.now() < tokenExpiresAt) {
             return Promise.resolve(accessToken);
           }
-          return new Promise(function (resolve, reject) {
-            pendingAuth = { resolve: resolve, reject: reject };
-            try {
-              tokenClient.requestAccessToken({ prompt: promptMode || "" });
-            } catch (e) {
-              pendingAuth = null;
-              reject(e);
-            }
+          if (pendingAuth) return pendingAuth.promise;
+          var pending = { resolve: null, reject: null, promise: null, timer: null };
+          pending.promise = new Promise(function (resolve, reject) {
+            pending.resolve = resolve;
+            pending.reject = reject;
           });
+          pendingAuth = pending;
+          try {
+            tokenClient.requestAccessToken({ prompt: promptMode || "" });
+          } catch (e) {
+            if (pendingAuth === pending) pendingAuth = null;
+            pending.reject(e);
+          }
+          return pending.promise;
+        }
+
+        // GIS also reports popup_closed when the login popup closes after a
+        // successful consent, and that report can arrive before or after the
+        // token callback. Only an error for a request that is still pending
+        // (and, for popup_closed, still pending after a grace period with no
+        // token arriving) is a real cancellation; anything else is stale and
+        // must not overwrite the screen right after login.
+        function takePendingAuth() {
+          var pending = pendingAuth;
+          pendingAuth = null;
+          if (pending && pending.timer) clearTimeout(pending.timer);
+          return pending;
         }
 
         function onTokenResponse(resp) {
-          var pending = pendingAuth;
-          pendingAuth = null;
           if (resp && resp.access_token) {
             accessToken = resp.access_token;
             var ttl = (resp.expires_in ? Number(resp.expires_in) : 3600) - 60;
             tokenExpiresAt = Date.now() + Math.max(ttl, 60) * 1000;
             accountRow.hidden = false;
+            if (statusEl.textContent === "ログインがキャンセルされました。") {
+              setStatus("", null);
+            }
+            var pending = takePendingAuth();
             if (pending) pending.resolve(accessToken);
             return;
           }
+          var pendingErr = takePendingAuth();
+          if (!pendingErr) return; // stale response; nothing is waiting on it
           var err = new Error(resp && resp.error ? resp.error : "login failed");
           if (resp && resp.error === "access_denied") {
             err.userMessage = "ログインが許可されませんでした。" +
@@ -3230,23 +3253,30 @@ var qrcode = function() {
           } else {
             err.userMessage = "ログインできませんでした。もう一度お試しください。";
           }
-          if (pending) pending.reject(err);
-          else setStatus(err.userMessage, "error");
+          pendingErr.reject(err);
         }
 
         function onTokenError(err) {
-          var pending = pendingAuth;
-          pendingAuth = null;
-          var wrapped = new Error(err && err.type ? err.type : "login error");
-          if (err && (err.type === "popup_closed" || err.type === "popup_failed_to_open")) {
-            wrapped.userMessage = err.type === "popup_closed"
-              ? "ログインがキャンセルされました。"
-              : "ログイン画面を開けませんでした。ポップアップがブロックされていないか確認してください。";
-          } else {
-            wrapped.userMessage = "ログインできませんでした。もう一度お試しください。";
+          var type = err && err.type;
+          if (!pendingAuth) return; // popup closing after a finished login
+          if (type === "popup_closed") {
+            if (pendingAuth.timer) return; // already in the grace period
+            var pending = pendingAuth;
+            pending.timer = setTimeout(function () {
+              if (pendingAuth !== pending) return;
+              pendingAuth = null;
+              var wrapped = new Error("popup_closed");
+              wrapped.userMessage = "ログインがキャンセルされました。";
+              pending.reject(wrapped);
+            }, 1800);
+            return;
           }
-          if (pending) pending.reject(wrapped);
-          else setStatus(wrapped.userMessage, "error");
+          var pendingNow = takePendingAuth();
+          var wrappedErr = new Error(type ? type : "login error");
+          wrappedErr.userMessage = type === "popup_failed_to_open"
+            ? "ログイン画面を開けませんでした。ポップアップがブロックされていないか確認してください。"
+            : "ログインできませんでした。もう一度お試しください。";
+          pendingNow.reject(wrappedErr);
         }
 
         document.getElementById("switchBtn").addEventListener("click", function () {
@@ -3441,7 +3471,15 @@ var qrcode = function() {
           var view = new google.picker.DocsView(google.picker.ViewId.DOCS)
             .setIncludeFolders(true)
             .setSelectFolderEnabled(false);
-          var picker = new google.picker.PickerBuilder()
+          // The default GRID mode shows big folder cards first, which pushes
+          // every file below the fold on a phone and looks like folders are
+          // all there is. LIST mode keeps folders tappable for navigation
+          // while files are visible in the same first screen.
+          if (google.picker.DocsViewMode && google.picker.DocsViewMode.LIST &&
+              typeof view.setMode === "function") {
+            view.setMode(google.picker.DocsViewMode.LIST);
+          }
+          var builder = new google.picker.PickerBuilder()
             .setAppId(CONFIG.appId)
             .setOAuthToken(accessToken)
             .setDeveloperKey(CONFIG.apiKey)
@@ -3454,9 +3492,9 @@ var qrcode = function() {
               } else if (data.action === google.picker.Action.CANCEL) {
                 setStatus("ファイル選択をキャンセルしました。", "info");
               }
-            })
-            .build();
-          picker.setVisible(true);
+            });
+          if (typeof builder.setLocale === "function") builder.setLocale("ja");
+          builder.build().setVisible(true);
         }
 
         pickBtn.addEventListener("click", function () {
