@@ -200,6 +200,37 @@ background: var(--bg); color: var(--ink);
 display: flex; flex-direction: column;
 }
 .browser[hidden] { display: none; }
+/* Start screen when not logged in: opening the URL lands here, and
+a successful login goes straight to the full-screen browser.
+(The login itself needs a tap — browsers block the Google popup
+when it is opened without one.) */
+.login-gate {
+position: fixed; inset: 0; z-index: 56;
+height: 100vh; height: 100dvh;
+background: var(--bg); color: var(--ink);
+display: flex; align-items: center; justify-content: center;
+overflow-y: auto;
+padding: 20px 16px calc(20px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+}
+.login-gate[hidden] { display: none; }
+.login-card {
+position: relative; overflow: hidden;
+width: min(560px, 100%);
+background: var(--card); border: 1px solid var(--line);
+border-radius: 20px; box-shadow: var(--shadow);
+padding: 30px 22px 24px;
+}
+.login-card::before {
+content: ""; position: absolute; top: 0; left: 0; right: 0; height: 5px;
+background: linear-gradient(90deg, #34a853 0 33%, #fbbc04 33% 66%, #4285f4 66% 100%);
+}
+.login-card h2 { font-size: 1.5rem; margin-bottom: 8px; }
+.login-message { margin: 0; color: var(--muted); }
+.login-primary {
+min-height: 78px; margin: 20px 0 10px;
+font-size: clamp(1.2rem, 5vw, 1.4rem);
+}
+.login-dismiss { width: 100%; min-height: 56px; }
 .browser-head {
 background: var(--card); border-bottom: 1px solid var(--line);
 padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 12px;
@@ -394,8 +425,9 @@ padding-top: 18mm;
 <section class="card pick-card">
 <button id="pickBtn" class="primary" disabled>読み込み中…</button>
 <p class="note">
-初回だけGoogleログインがあります。ログイン状態はこの端末のブラウザに保存され、
-次に開いたときもそのまま使えます。ファイル一覧が全画面で開きます。
+ページを開くとファイル選択画面から始まります。ログイン済みならそのまま全画面で開き、
+未ログインの場合はログイン後に開きます。ログイン状態はこの端末のブラウザに保存され、
+次に開いたときもそのまま使えます。
 フォルダは1回タップで開き、ファイルは1回タップで選べます。
 上の検索や「最近のファイル」からも探せます。
 選んだファイルは「リンクを知っている全員が閲覧できる」設定になります（編集はできません）。
@@ -452,7 +484,10 @@ padding-top: 18mm;
 <ul>
 <li>
 <strong>ファイルの探し方：</strong>
-一覧は全画面で開きます。フォルダは1回タップで中に入り、
+ページを開くと、ファイル選択画面が全画面で開きます
+（未ログインの場合は、ログインした後に開きます）。
+右上の「×」で閉じると、この画面に戻って履歴や作成済みのQRを見られます。
+フォルダは1回タップで中に入り、
 ファイルは1回タップで選べます（選んだ時点で共有設定が始まります）。
 上の検索欄にファイル名の一部を入れると検索でき、
 「最近のファイル」タブでは新しく更新したファイルから並びます。
@@ -532,6 +567,24 @@ A4用紙にQRコードだけが印刷されます。
 </div>
 </div>
 </div>
+<div id="loginGate" class="login-gate" hidden role="dialog" aria-modal="true"
+aria-labelledby="loginGateTitle" tabindex="-1">
+<div class="login-card">
+<h2 id="loginGateTitle">ファイルを選ぶ</h2>
+<p id="loginGateMessage" class="login-message">
+Googleにログインすると、ファイル選択画面がそのまま開きます。
+</p>
+<button id="loginGateBtn" class="primary login-primary" type="button" disabled>読み込み中…</button>
+<button id="loginGateDismiss" class="login-dismiss" type="button">履歴・作成済みQRを見る</button>
+<div id="loginGateStatus" class="status" role="status" aria-live="polite"></div>
+<p class="note">
+ログイン状態はこの端末のブラウザに保存され、次に開いたときは
+ファイル選択画面がそのまま開きます。
+ログインではGoogleドライブ全体へのアクセス許可を求められますが、
+このページが行うのはファイル名の一覧表示と、選んだファイルの共有設定だけです。
+</p>
+</div>
+</div>
 <div id="browserOverlay" class="browser" hidden role="dialog" aria-modal="true"
 aria-labelledby="browserTitle" tabindex="-1">
 <div class="browser-head">
@@ -584,26 +637,7 @@ aria-label="検索を消す" hidden>&#10005;</button>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
-//---------------------------------------------------------------------
-//
-// QR Code Generator for JavaScript
-//
-// Copyright (c) 2009 Kazuhiko Arase
-//
-// URL: http://www.d-project.com/
-//
-// Licensed under the MIT license:
-//  http://www.opensource.org/licenses/mit-license.php
-//
-// The word 'QR Code' is registered trademark of
-// DENSO WAVE INCORPORATED
-//  http://www.denso-wave.com/qrcode/faqpatent-e.html
-//
-//---------------------------------------------------------------------
 var qrcode = function() {
-//---------------------------------------------------------------------
-// qrcode
-//---------------------------------------------------------------------
 /**
 * qrcode
 * @param typeNumber 1 to 40
@@ -723,7 +757,6 @@ _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
 var setupTypeInfo = function(test, maskPattern) {
 var data = (_errorCorrectionLevel << 3) | maskPattern;
 var bits = QRUtil.getBCHTypeInfo(data);
-// vertical
 for (var i = 0; i < 15; i += 1) {
 var mod = (!test && ( (bits >> i) & 1) == 1);
 if (i < 6) {
@@ -734,7 +767,6 @@ _modules[i + 1][8] = mod;
 _modules[_moduleCount - 15 + i][8] = mod;
 }
 }
-// horizontal
 for (var i = 0; i < 15; i += 1) {
 var mod = (!test && ( (bits >> i) & 1) == 1);
 if (i < 8) {
@@ -745,7 +777,6 @@ _modules[8][15 - i - 1 + 1] = mod;
 _modules[8][15 - i - 1] = mod;
 }
 }
-// fixed module
 _modules[_moduleCount - 8][8] = (!test);
 };
 var mapData = function(data, maskPattern) {
@@ -842,7 +873,6 @@ buffer.put(data.getMode(), 4);
 buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
 data.write(buffer);
 }
-// calc num max data.
 var totalDataCount = 0;
 for (var i = 0; i < rsBlocks.length; i += 1) {
 totalDataCount += rsBlocks[i].dataCount;
@@ -854,15 +884,12 @@ throw 'code length overflow. ('
 + totalDataCount * 8
 + ')';
 }
-// end code
 if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
 buffer.put(0, 4);
 }
-// padding
 while (buffer.getLengthInBits() % 8 != 0) {
 buffer.putBit(false);
 }
-// padding
 while (true) {
 if (buffer.getLengthInBits() >= totalDataCount * 8) {
 break;
@@ -963,9 +990,7 @@ return qrHtml;
 _this.createSvgTag = function(cellSize, margin, alt, title) {
 var opts = {};
 if (typeof arguments[0] == 'object') {
-// Called by options.
 opts = arguments[0];
-// overwrite cellSize and margin.
 cellSize = opts.cellSize;
 margin = opts.margin;
 alt = opts.alt;
@@ -973,11 +998,9 @@ title = opts.title;
 }
 cellSize = cellSize || 2;
 margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
-// Compose alt property surrogate
 alt = (typeof alt === 'string') ? {text: alt} : alt || {};
 alt.text = alt.text || null;
 alt.id = (alt.text) ? alt.id || 'qrcode-description' : null;
-// Compose title property surrogate
 title = (typeof title === 'string') ? {text: title} : title || {};
 title.text = title.text || null;
 title.id = (title.text) ? title.id || 'qrcode-title' : null;
@@ -1098,7 +1121,6 @@ p += ' ';
 else {
 p += '█';
 }
-// Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
 ascii += (margin < 1 && y+1 >= max) ? blocksLastLineNoMargin[p] : blocks[p];
 }
 ascii += '\n';
@@ -1131,7 +1153,6 @@ p = 1;
 if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
 p = 0;
 }
-// Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
 line += p ? white : black;
 }
 for (r = 0; r < cellSize; r += 1) {
@@ -1152,9 +1173,6 @@ context.fillRect(row * cellSize, col * cellSize, cellSize, cellSize);
 }
 return _this;
 };
-//---------------------------------------------------------------------
-// qrcode.stringToBytes
-//---------------------------------------------------------------------
 qrcode.stringToBytesFuncs = {
 'default' : function(s) {
 var bytes = [];
@@ -1166,16 +1184,12 @@ return bytes;
 }
 };
 qrcode.stringToBytes = qrcode.stringToBytesFuncs['default'];
-//---------------------------------------------------------------------
-// qrcode.createStringToBytes
-//---------------------------------------------------------------------
 /**
 * @param unicodeData base64 string of byte array.
 * [16bit Unicode],[16bit Bytes], ...
 * @param numChars
 */
 qrcode.createStringToBytes = function(unicodeData, numChars) {
-// create conversion map.
 var unicodeMap = function() {
 var bin = base64DecodeInputStream(unicodeData);
 var read = function() {
@@ -1212,10 +1226,8 @@ bytes.push(c);
 var b = unicodeMap[s.charAt(i)];
 if (typeof b == 'number') {
 if ( (b & 0xff) == b) {
-// 1byte
 bytes.push(b);
 } else {
-// 2bytes
 bytes.push(b >>> 8);
 bytes.push(b & 0xff);
 }
@@ -1227,27 +1239,18 @@ bytes.push(unknownChar);
 return bytes;
 };
 };
-//---------------------------------------------------------------------
-// QRMode
-//---------------------------------------------------------------------
 var QRMode = {
 MODE_NUMBER :    1 << 0,
 MODE_ALPHA_NUM : 1 << 1,
 MODE_8BIT_BYTE : 1 << 2,
 MODE_KANJI :     1 << 3
 };
-//---------------------------------------------------------------------
-// QRErrorCorrectionLevel
-//---------------------------------------------------------------------
 var QRErrorCorrectionLevel = {
 L : 1,
 M : 0,
 Q : 3,
 H : 2
 };
-//---------------------------------------------------------------------
-// QRMaskPattern
-//---------------------------------------------------------------------
 var QRMaskPattern = {
 PATTERN000 : 0,
 PATTERN001 : 1,
@@ -1258,9 +1261,6 @@ PATTERN101 : 5,
 PATTERN110 : 6,
 PATTERN111 : 7
 };
-//---------------------------------------------------------------------
-// QRUtil
-//---------------------------------------------------------------------
 var QRUtil = function() {
 var PATTERN_POSITION_TABLE = [
 [],
@@ -1364,7 +1364,6 @@ return a;
 };
 _this.getLengthInBits = function(mode, type) {
 if (1 <= type && type < 10) {
-// 1 - 9
 switch(mode) {
 case QRMode.MODE_NUMBER    : return 10;
 case QRMode.MODE_ALPHA_NUM : return 9;
@@ -1374,7 +1373,6 @@ default :
 throw 'mode:' + mode;
 }
 } else if (type < 27) {
-// 10 - 26
 switch(mode) {
 case QRMode.MODE_NUMBER    : return 12;
 case QRMode.MODE_ALPHA_NUM : return 11;
@@ -1384,7 +1382,6 @@ default :
 throw 'mode:' + mode;
 }
 } else if (type < 41) {
-// 27 - 40
 switch(mode) {
 case QRMode.MODE_NUMBER    : return 14;
 case QRMode.MODE_ALPHA_NUM : return 13;
@@ -1400,7 +1397,6 @@ throw 'type:' + type;
 _this.getLostPoint = function(qrcode) {
 var moduleCount = qrcode.getModuleCount();
 var lostPoint = 0;
-// LEVEL1
 for (var row = 0; row < moduleCount; row += 1) {
 for (var col = 0; col < moduleCount; col += 1) {
 var sameCount = 0;
@@ -1426,7 +1422,6 @@ lostPoint += (3 + sameCount - 5);
 }
 }
 };
-// LEVEL2
 for (var row = 0; row < moduleCount - 1; row += 1) {
 for (var col = 0; col < moduleCount - 1; col += 1) {
 var count = 0;
@@ -1439,7 +1434,6 @@ lostPoint += 3;
 }
 }
 }
-// LEVEL3
 for (var row = 0; row < moduleCount; row += 1) {
 for (var col = 0; col < moduleCount - 6; col += 1) {
 if (qrcode.isDark(row, col)
@@ -1466,7 +1460,6 @@ lostPoint += 40;
 }
 }
 }
-// LEVEL4
 var darkCount = 0;
 for (var col = 0; col < moduleCount; col += 1) {
 for (var row = 0; row < moduleCount; row += 1) {
@@ -1481,13 +1474,9 @@ return lostPoint;
 };
 return _this;
 }();
-//---------------------------------------------------------------------
-// QRMath
-//---------------------------------------------------------------------
 var QRMath = function() {
 var EXP_TABLE = new Array(256);
 var LOG_TABLE = new Array(256);
-// initialize tables
 for (var i = 0; i < 8; i += 1) {
 EXP_TABLE[i] = 1 << i;
 }
@@ -1518,9 +1507,6 @@ return EXP_TABLE[n];
 };
 return _this;
 }();
-//---------------------------------------------------------------------
-// qrPolynomial
-//---------------------------------------------------------------------
 function qrPolynomial(num, shift) {
 if (typeof num.length == 'undefined') {
 throw num.length + '/' + shift;
@@ -1564,216 +1550,168 @@ num[i] = _this.getAt(i);
 for (var i = 0; i < e.getLength(); i += 1) {
 num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
 }
-// recursive call
 return qrPolynomial(num, 0).mod(e);
 };
 return _this;
 };
-//---------------------------------------------------------------------
-// QRRSBlock
-//---------------------------------------------------------------------
 var QRRSBlock = function() {
 var RS_BLOCK_TABLE = [
-// L
-// M
-// Q
-// H
-// 1
 [1, 26, 19],
 [1, 26, 16],
 [1, 26, 13],
 [1, 26, 9],
-// 2
 [1, 44, 34],
 [1, 44, 28],
 [1, 44, 22],
 [1, 44, 16],
-// 3
 [1, 70, 55],
 [1, 70, 44],
 [2, 35, 17],
 [2, 35, 13],
-// 4
 [1, 100, 80],
 [2, 50, 32],
 [2, 50, 24],
 [4, 25, 9],
-// 5
 [1, 134, 108],
 [2, 67, 43],
 [2, 33, 15, 2, 34, 16],
 [2, 33, 11, 2, 34, 12],
-// 6
 [2, 86, 68],
 [4, 43, 27],
 [4, 43, 19],
 [4, 43, 15],
-// 7
 [2, 98, 78],
 [4, 49, 31],
 [2, 32, 14, 4, 33, 15],
 [4, 39, 13, 1, 40, 14],
-// 8
 [2, 121, 97],
 [2, 60, 38, 2, 61, 39],
 [4, 40, 18, 2, 41, 19],
 [4, 40, 14, 2, 41, 15],
-// 9
 [2, 146, 116],
 [3, 58, 36, 2, 59, 37],
 [4, 36, 16, 4, 37, 17],
 [4, 36, 12, 4, 37, 13],
-// 10
 [2, 86, 68, 2, 87, 69],
 [4, 69, 43, 1, 70, 44],
 [6, 43, 19, 2, 44, 20],
 [6, 43, 15, 2, 44, 16],
-// 11
 [4, 101, 81],
 [1, 80, 50, 4, 81, 51],
 [4, 50, 22, 4, 51, 23],
 [3, 36, 12, 8, 37, 13],
-// 12
 [2, 116, 92, 2, 117, 93],
 [6, 58, 36, 2, 59, 37],
 [4, 46, 20, 6, 47, 21],
 [7, 42, 14, 4, 43, 15],
-// 13
 [4, 133, 107],
 [8, 59, 37, 1, 60, 38],
 [8, 44, 20, 4, 45, 21],
 [12, 33, 11, 4, 34, 12],
-// 14
 [3, 145, 115, 1, 146, 116],
 [4, 64, 40, 5, 65, 41],
 [11, 36, 16, 5, 37, 17],
 [11, 36, 12, 5, 37, 13],
-// 15
 [5, 109, 87, 1, 110, 88],
 [5, 65, 41, 5, 66, 42],
 [5, 54, 24, 7, 55, 25],
 [11, 36, 12, 7, 37, 13],
-// 16
 [5, 122, 98, 1, 123, 99],
 [7, 73, 45, 3, 74, 46],
 [15, 43, 19, 2, 44, 20],
 [3, 45, 15, 13, 46, 16],
-// 17
 [1, 135, 107, 5, 136, 108],
 [10, 74, 46, 1, 75, 47],
 [1, 50, 22, 15, 51, 23],
 [2, 42, 14, 17, 43, 15],
-// 18
 [5, 150, 120, 1, 151, 121],
 [9, 69, 43, 4, 70, 44],
 [17, 50, 22, 1, 51, 23],
 [2, 42, 14, 19, 43, 15],
-// 19
 [3, 141, 113, 4, 142, 114],
 [3, 70, 44, 11, 71, 45],
 [17, 47, 21, 4, 48, 22],
 [9, 39, 13, 16, 40, 14],
-// 20
 [3, 135, 107, 5, 136, 108],
 [3, 67, 41, 13, 68, 42],
 [15, 54, 24, 5, 55, 25],
 [15, 43, 15, 10, 44, 16],
-// 21
 [4, 144, 116, 4, 145, 117],
 [17, 68, 42],
 [17, 50, 22, 6, 51, 23],
 [19, 46, 16, 6, 47, 17],
-// 22
 [2, 139, 111, 7, 140, 112],
 [17, 74, 46],
 [7, 54, 24, 16, 55, 25],
 [34, 37, 13],
-// 23
 [4, 151, 121, 5, 152, 122],
 [4, 75, 47, 14, 76, 48],
 [11, 54, 24, 14, 55, 25],
 [16, 45, 15, 14, 46, 16],
-// 24
 [6, 147, 117, 4, 148, 118],
 [6, 73, 45, 14, 74, 46],
 [11, 54, 24, 16, 55, 25],
 [30, 46, 16, 2, 47, 17],
-// 25
 [8, 132, 106, 4, 133, 107],
 [8, 75, 47, 13, 76, 48],
 [7, 54, 24, 22, 55, 25],
 [22, 45, 15, 13, 46, 16],
-// 26
 [10, 142, 114, 2, 143, 115],
 [19, 74, 46, 4, 75, 47],
 [28, 50, 22, 6, 51, 23],
 [33, 46, 16, 4, 47, 17],
-// 27
 [8, 152, 122, 4, 153, 123],
 [22, 73, 45, 3, 74, 46],
 [8, 53, 23, 26, 54, 24],
 [12, 45, 15, 28, 46, 16],
-// 28
 [3, 147, 117, 10, 148, 118],
 [3, 73, 45, 23, 74, 46],
 [4, 54, 24, 31, 55, 25],
 [11, 45, 15, 31, 46, 16],
-// 29
 [7, 146, 116, 7, 147, 117],
 [21, 73, 45, 7, 74, 46],
 [1, 53, 23, 37, 54, 24],
 [19, 45, 15, 26, 46, 16],
-// 30
 [5, 145, 115, 10, 146, 116],
 [19, 75, 47, 10, 76, 48],
 [15, 54, 24, 25, 55, 25],
 [23, 45, 15, 25, 46, 16],
-// 31
 [13, 145, 115, 3, 146, 116],
 [2, 74, 46, 29, 75, 47],
 [42, 54, 24, 1, 55, 25],
 [23, 45, 15, 28, 46, 16],
-// 32
 [17, 145, 115],
 [10, 74, 46, 23, 75, 47],
 [10, 54, 24, 35, 55, 25],
 [19, 45, 15, 35, 46, 16],
-// 33
 [17, 145, 115, 1, 146, 116],
 [14, 74, 46, 21, 75, 47],
 [29, 54, 24, 19, 55, 25],
 [11, 45, 15, 46, 46, 16],
-// 34
 [13, 145, 115, 6, 146, 116],
 [14, 74, 46, 23, 75, 47],
 [44, 54, 24, 7, 55, 25],
 [59, 46, 16, 1, 47, 17],
-// 35
 [12, 151, 121, 7, 152, 122],
 [12, 75, 47, 26, 76, 48],
 [39, 54, 24, 14, 55, 25],
 [22, 45, 15, 41, 46, 16],
-// 36
 [6, 151, 121, 14, 152, 122],
 [6, 75, 47, 34, 76, 48],
 [46, 54, 24, 10, 55, 25],
 [2, 45, 15, 64, 46, 16],
-// 37
 [17, 152, 122, 4, 153, 123],
 [29, 74, 46, 14, 75, 47],
 [49, 54, 24, 10, 55, 25],
 [24, 45, 15, 46, 46, 16],
-// 38
 [4, 152, 122, 18, 153, 123],
 [13, 74, 46, 32, 75, 47],
 [48, 54, 24, 14, 55, 25],
 [42, 45, 15, 32, 46, 16],
-// 39
 [20, 147, 117, 4, 148, 118],
 [40, 75, 47, 7, 76, 48],
 [43, 54, 24, 22, 55, 25],
 [10, 45, 15, 67, 46, 16],
-// 40
 [19, 148, 118, 6, 149, 119],
 [18, 75, 47, 31, 76, 48],
 [34, 54, 24, 34, 55, 25],
@@ -1820,9 +1758,6 @@ return list;
 };
 return _this;
 }();
-//---------------------------------------------------------------------
-// qrBitBuffer
-//---------------------------------------------------------------------
 var qrBitBuffer = function() {
 var _buffer = [];
 var _length = 0;
@@ -1854,9 +1789,6 @@ _length += 1;
 };
 return _this;
 };
-//---------------------------------------------------------------------
-// qrNumber
-//---------------------------------------------------------------------
 var qrNumber = function(data) {
 var _mode = QRMode.MODE_NUMBER;
 var _data = data;
@@ -1897,9 +1829,6 @@ throw 'illegal char :' + c;
 };
 return _this;
 };
-//---------------------------------------------------------------------
-// qrAlphaNum
-//---------------------------------------------------------------------
 var qrAlphaNum = function(data) {
 var _mode = QRMode.MODE_ALPHA_NUM;
 var _data = data;
@@ -1946,9 +1875,6 @@ throw 'illegal char :' + c;
 };
 return _this;
 };
-//---------------------------------------------------------------------
-// qr8BitByte
-//---------------------------------------------------------------------
 var qr8BitByte = function(data) {
 var _mode = QRMode.MODE_8BIT_BYTE;
 var _data = data;
@@ -1967,9 +1893,6 @@ buffer.put(_bytes[i], 8);
 };
 return _this;
 };
-//---------------------------------------------------------------------
-// qrKanji
-//---------------------------------------------------------------------
 var qrKanji = function(data) {
 var _mode = QRMode.MODE_KANJI;
 var _data = data;
@@ -1978,7 +1901,6 @@ if (!stringToBytes) {
 throw 'sjis not supported.';
 }
 !function(c, code) {
-// self test for sjis support.
 var test = stringToBytes(c);
 if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
 throw 'sjis not supported.';
@@ -2014,12 +1936,6 @@ throw 'illegal char at ' + (i + 1);
 };
 return _this;
 };
-//=====================================================================
-// GIF Support etc.
-//
-//---------------------------------------------------------------------
-// byteArrayOutputStream
-//---------------------------------------------------------------------
 var byteArrayOutputStream = function() {
 var _bytes = [];
 var _this = {};
@@ -2059,9 +1975,6 @@ return s;
 };
 return _this;
 };
-//---------------------------------------------------------------------
-// base64EncodeOutputStream
-//---------------------------------------------------------------------
 var base64EncodeOutputStream = function() {
 var _buffer = 0;
 var _buflen = 0;
@@ -2073,7 +1986,6 @@ _base64 += String.fromCharCode(encode(b & 0x3f) );
 };
 var encode = function(n) {
 if (n < 0) {
-// error.
 } else if (n < 26) {
 return 0x41 + n;
 } else if (n < 52) {
@@ -2103,7 +2015,6 @@ _buffer = 0;
 _buflen = 0;
 }
 if (_length % 3 != 0) {
-// padding
 var padlen = 3 - _length % 3;
 for (var i = 0; i < padlen; i += 1) {
 _base64 += '=';
@@ -2115,9 +2026,6 @@ return _base64;
 };
 return _this;
 };
-//---------------------------------------------------------------------
-// base64DecodeInputStream
-//---------------------------------------------------------------------
 var base64DecodeInputStream = function(str) {
 var _str = str;
 var _pos = 0;
@@ -2138,7 +2046,6 @@ if (c == '=') {
 _buflen = 0;
 return -1;
 } else if (c.match(/^\s$/) ) {
-// ignore if whitespace.
 continue;
 }
 _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
@@ -2165,9 +2072,6 @@ throw 'c:' + c;
 };
 return _this;
 };
-//---------------------------------------------------------------------
-// gifImage (B/W)
-//---------------------------------------------------------------------
 var gifImage = function(width, height) {
 var _width = width;
 var _height = height;
@@ -2177,38 +2081,24 @@ _this.setPixel = function(x, y, pixel) {
 _data[y * _width + x] = pixel;
 };
 _this.write = function(out) {
-//---------------------------------
-// GIF Signature
 out.writeString('GIF87a');
-//---------------------------------
-// Screen Descriptor
 out.writeShort(_width);
 out.writeShort(_height);
 out.writeByte(0x80); // 2bit
 out.writeByte(0);
 out.writeByte(0);
-//---------------------------------
-// Global Color Map
-// black
 out.writeByte(0x00);
 out.writeByte(0x00);
 out.writeByte(0x00);
-// white
 out.writeByte(0xff);
 out.writeByte(0xff);
 out.writeByte(0xff);
-//---------------------------------
-// Image Descriptor
 out.writeString(',');
 out.writeShort(0);
 out.writeShort(0);
 out.writeShort(_width);
 out.writeShort(_height);
 out.writeByte(0);
-//---------------------------------
-// Local Color Map
-//---------------------------------
-// Raster Data
 var lzwMinCodeSize = 2;
 var raster = getLZWRaster(lzwMinCodeSize);
 out.writeByte(lzwMinCodeSize);
@@ -2221,8 +2111,6 @@ offset += 255;
 out.writeByte(raster.length - offset);
 out.writeBytes(raster, offset, raster.length - offset);
 out.writeByte(0x00);
-//---------------------------------
-// GIF Terminator
 out.writeString(';');
 };
 var bitOutputStream = function(out) {
@@ -2255,7 +2143,6 @@ var getLZWRaster = function(lzwMinCodeSize) {
 var clearCode = 1 << lzwMinCodeSize;
 var endCode = (1 << lzwMinCodeSize) + 1;
 var bitLength = lzwMinCodeSize + 1;
-// Setup LZWTable
 var table = lzwTable();
 for (var i = 0; i < clearCode; i += 1) {
 table.add(String.fromCharCode(i) );
@@ -2264,7 +2151,6 @@ table.add(String.fromCharCode(clearCode) );
 table.add(String.fromCharCode(endCode) );
 var byteOut = byteArrayOutputStream();
 var bitOut = bitOutputStream(byteOut);
-// clear code
 bitOut.write(clearCode, bitLength);
 var dataIndex = 0;
 var s = String.fromCharCode(_data[dataIndex]);
@@ -2286,7 +2172,6 @@ s = c;
 }
 }
 bitOut.write(table.indexOf(s), bitLength);
-// end code
 bitOut.write(endCode, bitLength);
 bitOut.flush();
 return byteOut.toByteArray();
@@ -2332,14 +2217,10 @@ base64.writeByte(bytes[i]);
 base64.flush();
 return 'data:image/gif;base64,' + base64;
 };
-//---------------------------------------------------------------------
-// returns qrcode function.
 return qrcode;
 }();
-// multibyte support
 !function() {
 qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
-// http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
 function toUTF8Array(str) {
 var utf8 = [];
 for (var i=0; i < str.length; i++) {
@@ -2354,12 +2235,8 @@ utf8.push(0xe0 | (charcode >> 12),
 0x80 | ((charcode>>6) & 0x3f),
 0x80 | (charcode & 0x3f));
 }
-// surrogate pair
 else {
 i++;
-// UTF-16 encodes 0x10000-0x10FFFF by
-// subtracting 0x10000 and splitting the
-// 20 bits of 0x0-0xFFFFF into two halves
 charcode = 0x10000 + (((charcode & 0x3ff)<<10)
 | (str.charCodeAt(i) & 0x3ff));
 utf8.push(0xf0 | (charcode >>18),
@@ -2388,14 +2265,6 @@ return qrcode;
 "use strict";
 var CONFIG = {
 clientId: "833722419134-c2r5d2kalvetj0e8p5edavtdi811lnae.apps.googleusercontent.com",
-// The full Drive scope is required now that the Google Picker is
-// gone: drive.file only exposes files the user opened through the
-// Picker, so it cannot list the Drive for the built-in browser,
-// and permissions.create on an arbitrary file accepts only the
-// drive / drive.file scopes. This page only lists file names and
-// changes sharing on the file the user taps. The scope must also
-// be added on the OAuth consent screen in Google Cloud Console,
-// and users have to consent again after this change.
 scope: "https://www.googleapis.com/auth/drive"
 };
 var pickBtn = document.getElementById("pickBtn");
@@ -2406,9 +2275,6 @@ var resultName = document.getElementById("resultName");
 var resultUrl = document.getElementById("resultUrl");
 var unsharedWarn = document.getElementById("unsharedWarn");
 var qrImg = document.getElementById("qrImg");
-// Off-screen canvas the QR-only PNG is drawn on; the page shows it
-// as a real <img> so Safari's long-press menu (save to Photos)
-// works on it.
 var qrCanvas = document.createElement("canvas");
 var currentQrFile = null; // pre-made PNG File for the share sheet
 var historyList = document.getElementById("historyList");
@@ -2431,6 +2297,11 @@ var fileList = document.getElementById("fileList");
 var browserMsg = document.getElementById("browserMsg");
 var moreWrap = document.getElementById("moreWrap");
 var moreBtn = document.getElementById("moreBtn");
+var loginGate = document.getElementById("loginGate");
+var loginGateBtn = document.getElementById("loginGateBtn");
+var loginGateDismiss = document.getElementById("loginGateDismiss");
+var loginGateMessage = document.getElementById("loginGateMessage");
+var loginGateStatus = document.getElementById("loginGateStatus");
 var tokenClient = null;
 var accessToken = null;
 var tokenExpiresAt = 0;
@@ -2438,15 +2309,12 @@ var pendingAuth = null; // {resolve, reject, promise, timer, epoch}
 var authEpoch = 0; // bumped on logout so stale token replies are dropped
 var storedTokenExpired = false; // a previous login exists but its token lapsed
 var lastSilentAuthPromise = null; // the automatic re-login attempt, if any
+var autoStartActive = false;
+var gateLoginBusy = false;
+var gisFailed = false;
 var busy = false;
 var currentEntry = null;
-// History is kept in this browser's localStorage so it survives
-// closing the page. Export/import still moves it between devices.
 var historyEntries = [];
-// ---------- localStorage (login state + history) ----------
-// Everything stays on this device; nothing is sent anywhere.
-// Storage may be unavailable (private mode, blocked cookies), so
-// every access is guarded and the page keeps working without it.
 var TOKEN_STORAGE_KEY = "drive-qr-maker:token";
 var HISTORY_STORAGE_KEY = "drive-qr-maker:history";
 var VIEW_STORAGE_KEY = "drive-qr-maker:view";
@@ -2468,9 +2336,6 @@ expiresAt: tokenExpiresAt
 function clearPersistedToken() {
 storageRemove(TOKEN_STORAGE_KEY);
 }
-// Restore the login from a previous visit. A still-valid token is
-// used as-is; an expired one only marks that this browser logged
-// in before, so init can try a silent re-acquire once GIS loads.
 function restorePersistedToken() {
 var raw = storageRead(TOKEN_STORAGE_KEY);
 if (!raw) return;
@@ -2489,7 +2354,6 @@ storedTokenExpired = true;
 } catch (e) { /* corrupted value; treat as never logged in */ }
 }
 var toastTimer = null;
-// ---------- small helpers ----------
 function setStatus(message, type) {
 if (!message) {
 statusEl.className = "status";
@@ -2559,7 +2423,6 @@ return "通信できませんでした。インターネット接続を確認し
 return "うまくいきませんでした。もう一度お試しください。" +
 (err.message ? "（" + err.message + "）" : "");
 }
-// ---------- history (localStorage; export/import to move devices) ----------
 function sanitizeHistoryEntry(e) {
 if (!e || typeof e.fileId !== "string" || !e.fileId ||
 typeof e.url !== "string" || !e.url) {
@@ -2661,8 +2524,6 @@ if (!rawList) return -1;
 var imported = rawList.map(sanitizeHistoryEntry)
 .filter(function (e) { return e !== null; });
 if (!imported.length) return -1;
-// Merge with what is already shown; for the same file keep the
-// entry with the newer updatedAt.
 var byFileId = {};
 loadHistory().concat(imported).forEach(function (entry) {
 var prev = byFileId[entry.fileId];
@@ -2775,8 +2636,6 @@ renderHistory();
 toast("履歴から削除しました。");
 });
 }
-// ---------- QR drawing ----------
-// QR code only: no file name, no caption text in the image.
 function drawQrOnly(canvas, url) {
 var qr = qrcode(0, "M"); // auto version, error correction M
 qr.addData(url);
@@ -2808,9 +2667,6 @@ unsharedWarn.hidden = !!entry.shared;
 drawQrOnly(qrCanvas, entry.url);
 qrImg.src = qrCanvas.toDataURL("image/png");
 qrImg.alt = "「" + (entry.name || "") + "」の共有リンクのQRコード";
-// Pre-make the PNG file now: navigator.share must be called
-// inside the tap, and an async toBlob in between can lose the
-// user-activation Safari requires for the share sheet.
 currentQrFile = null;
 canvasBlob(qrCanvas).then(function (blob) {
 if (currentEntry !== entry) return;
@@ -2825,7 +2681,6 @@ var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 resultCard.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
 }
 }
-// ---------- clipboard / download / print ----------
 function copyText(text) {
 if (navigator.clipboard && navigator.clipboard.writeText) {
 return navigator.clipboard.writeText(text);
@@ -2869,7 +2724,6 @@ a.click();
 document.body.removeChild(a);
 setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
 if (isMobileDevice()) {
-// A plain download on iOS lands in the Files app, not Photos.
 toast("ファイルに保存しました。写真に入れるにはQR画像を長押しして「写真に保存」を選んでください。");
 } else {
 toast("QRコードのPNGを保存しました。");
@@ -2877,9 +2731,6 @@ toast("QRコードのPNGを保存しました。");
 }
 document.getElementById("savePngBtn").addEventListener("click", function () {
 if (!currentEntry) return;
-// On phones/tablets a download goes to Files/Downloads, not the
-// photo library. The share sheet's "画像を保存" is the route
-// into Photos, so offer the PNG file there first.
 if (isMobileDevice() && currentQrFile && navigator.share &&
 navigator.canShare && navigator.canShare({ files: [currentQrFile] })) {
 navigator.share({ files: [currentQrFile] }).then(function () {
@@ -2914,7 +2765,6 @@ return;
 navigator.clipboard.write([item]).then(function () {
 toast("QR画像をコピーしました。資料やプリントに貼り付けできます。");
 }).catch(function () {
-// Some browsers want a resolved Blob instead of a Promise.
 canvasBlob(qrCanvas).then(function (blob) {
 return navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
 }).then(function () {
@@ -2950,7 +2800,6 @@ printOverlay.hidden = true;
 printOverlay.addEventListener("click", function (e) {
 if (e.target === printOverlay) printOverlay.hidden = true;
 });
-// ---------- Google auth (GIS token model) ----------
 function ensureToken(promptMode, force) {
 if (!tokenClient) {
 var notReady = new Error("google scripts not loaded");
@@ -2979,12 +2828,6 @@ pending.reject(e);
 }
 return pending.promise;
 }
-// GIS also reports popup_closed when the login popup closes after a
-// successful consent, and that report can arrive before or after the
-// token callback. Only an error for a request that is still pending
-// (and, for popup_closed, still pending after a grace period with no
-// token arriving) is a real cancellation; anything else is stale and
-// must not overwrite the screen right after login.
 function takePendingAuth() {
 var pending = pendingAuth;
 pendingAuth = null;
@@ -2994,8 +2837,6 @@ return pending;
 function onTokenResponse(resp) {
 if (resp && resp.access_token) {
 var pending = takePendingAuth();
-// A token nobody is waiting for (or one requested before a
-// logout) is stale; adopting it would undo the logout.
 if (!pending || pending.epoch !== authEpoch) return;
 accessToken = resp.access_token;
 var ttl = (resp.expires_in ? Number(resp.expires_in) : 3600) - 60;
@@ -3065,6 +2906,8 @@ tokenExpiresAt = 0;
 storedTokenExpired = false;
 clearPersistedToken();
 accountRow.hidden = true;
+autoStartActive = false;
+hideLoginGate();
 if (browser.open) closeBrowser();
 resetBrowser();
 if (token && window.google && google.accounts && google.accounts.oauth2) {
@@ -3072,7 +2915,6 @@ google.accounts.oauth2.revoke(token, function () {});
 }
 setStatus("ログアウトしました。次に使うときは再ログインが必要です。", "info");
 });
-// ---------- Drive API ----------
 function driveFetch(path, options, retried) {
 options = options || {};
 var headers = { Authorization: "Bearer " + accessToken };
@@ -3083,8 +2925,6 @@ init.body = JSON.stringify(options.body);
 }
 return fetch("https://www.googleapis.com/drive/v3" + path, init).then(function (resp) {
 if (resp.status === 401 && !retried) {
-// The token was revoked or expired early; forget the saved
-// copy too, then re-acquire (which saves the fresh token).
 accessToken = null;
 tokenExpiresAt = 0;
 clearPersistedToken();
@@ -3123,7 +2963,6 @@ if (anyonePerms.length) {
 var perm = anyonePerms[0];
 permissionId = perm.id;
 if (perm.role !== "reader") {
-// Enforce view-only even if it was shared as editable before.
 return driveFetch(
 "/files/" + encodeURIComponent(fileId) + "/permissions/" +
 encodeURIComponent(perm.id) + "?supportsAllDrives=true",
@@ -3220,12 +3059,6 @@ setStatus(friendlyError(err), "error");
 document.getElementById("reshareBtn").addEventListener("click", function () {
 if (currentEntry) reshare(currentEntry);
 });
-// ---------- file browser (Drive API, no Google Picker) ----------
-// The Google Picker needed a double tap to open folders and did not
-// respond reliably to taps in Safari, so files are listed with the
-// Drive API and rendered here: one tap opens a folder, one tap
-// selects a file. Full-screen, with search, recent files and a
-// breadcrumb trail.
 var FOLDER_MIME = "application/vnd.google-apps.folder";
 var SHORTCUT_MIME = "application/vnd.google-apps.shortcut";
 var ROOT_FOLDER = { id: "root", name: "マイドライブ" };
@@ -3487,8 +3320,6 @@ browser.stack[0].id === "root";
 var listPromise = driveFetch(
 "/files?" + listParams(append ? browser.nextPageToken : null)
 );
-// Shared drives sit next to My Drive at the root, like the
-// Picker's SUPPORT_DRIVES view did.
 var drivesPromise = (!append && isRoot)
 ? driveFetch("/drives?pageSize=100&fields=drives(id,name)")
 .catch(function () { return { drives: [] }; })
@@ -3523,11 +3354,21 @@ moreBtn.textContent = "もっと読み込む";
 if (append) {
 toast(friendlyError(err));
 } else {
-showBrowserMsg("error", friendlyError(err), function () {
-loadBrowserPage(false);
-});
+showBrowserMsg("error", friendlyError(err), retryBrowserLoad);
 }
 syncBrowserChrome();
+});
+}
+function retryBrowserLoad() {
+if (accessToken) {
+loadBrowserPage(false);
+return;
+}
+showBrowserMsg("loading", "ログインしています…", null);
+ensureToken("").then(function () {
+loadBrowserPage(false);
+}).catch(function (err) {
+showBrowserMsg("error", friendlyError(err), retryBrowserLoad);
 });
 }
 function clearSearchInput() {
@@ -3546,8 +3387,6 @@ clearSearchInput();
 if (fromFolderView) {
 browser.stack.push({ id: id, name: name });
 } else {
-// Opened from search / recent: the exact path is unknown, so
-// the breadcrumb starts at My Drive.
 browser.stack = [ROOT_FOLDER, { id: id, name: name }];
 }
 browser.view = "folder";
@@ -3568,6 +3407,8 @@ setBusy(false);
 });
 }
 function openBrowser() {
+if (browser.open) return; // auto-start and a tap can race to here
+autoStartActive = false;
 browser.open = true;
 browserOverlay.hidden = false;
 document.body.style.overflow = "hidden";
@@ -3575,6 +3416,7 @@ loadBrowserPage(false);
 browserOverlay.focus();
 }
 function closeBrowser() {
+autoStartActive = false;
 browser.open = false;
 browser.seq += 1; // drop any list response still in flight
 browser.loading = false;
@@ -3612,7 +3454,6 @@ browser.view = "search";
 browser.query = query;
 loadBrowserPage(false);
 }
-// ---------- file list view: list/card x small/medium/large ----------
 var viewState = { mode: "list", size: "medium" };
 function readStoredView() {
 try {
@@ -3686,38 +3527,114 @@ applySearch();
 browserSearch.focus();
 });
 document.addEventListener("keydown", function (e) {
-if (browser.open && e.key === "Escape") closeBrowser();
+if (e.key !== "Escape") return;
+if (browser.open) closeBrowser();
+else if (!loginGate.hidden) dismissLoginGate();
 });
-pickBtn.addEventListener("click", function () {
-if (busy || !tokenClient) return;
-setStatus(accessToken ? "ファイル一覧を開いています…" : "Googleログインを確認しています…", "info");
+function setGateStatus(message, type) {
+if (!message) {
+loginGateStatus.className = "status";
+loginGateStatus.textContent = "";
+return;
+}
+loginGateStatus.className = "status show " + (type || "info");
+loginGateStatus.textContent = message;
+}
+function updateLoginGateButton() {
+if (gisFailed) {
+loginGateBtn.disabled = false;
+loginGateBtn.textContent = "再読み込みする";
+} else if (gateLoginBusy) {
+loginGateBtn.disabled = true;
+loginGateBtn.textContent = "ログインしています…";
+} else if (!tokenClient) {
+loginGateBtn.disabled = true;
+loginGateBtn.textContent = "読み込み中…";
+} else {
+loginGateBtn.disabled = false;
+loginGateBtn.textContent = "ログインしてファイルを選ぶ";
+}
+}
+function showLoginGate(message) {
+autoStartActive = true;
+if (message) loginGateMessage.textContent = message;
+loginGate.hidden = false;
+document.body.style.overflow = "hidden";
+updateLoginGateButton();
+loginGate.focus();
+}
+function hideLoginGate() {
+loginGate.hidden = true;
+if (!browser.open) document.body.style.overflow = "";
+}
+function dismissLoginGate() {
+autoStartActive = false;
+hideLoginGate();
+pickBtn.focus();
+}
+function loginThenOpen(onError, onSuccess) {
 var attempt = ensureToken("");
 attempt.then(function () {
 setStatus("", null);
+setGateStatus("", null);
+hideLoginGate();
+if (onSuccess) onSuccess();
 openBrowser();
 }).catch(function (err) {
 if (attempt === lastSilentAuthPromise) {
-// The automatic silent re-login was still running when the
-// button was tapped and it failed (browsers block its popup
-// without a tap). Retry once, now inside this tap.
 lastSilentAuthPromise = null;
 ensureToken("").then(function () {
 setStatus("", null);
+setGateStatus("", null);
+hideLoginGate();
+if (onSuccess) onSuccess();
 openBrowser();
-}).catch(function (retryErr) {
-setStatus(friendlyError(retryErr), "error");
-});
+}).catch(onError);
 return;
 }
+onError(err);
+});
+}
+loginGateBtn.addEventListener("click", function () {
+if (gisFailed) {
+location.reload();
+return;
+}
+if (gateLoginBusy || !tokenClient) return;
+gateLoginBusy = true;
+updateLoginGateButton();
+setGateStatus("Googleログインを確認しています…", "info");
+loginThenOpen(function (err) {
+gateLoginBusy = false;
+updateLoginGateButton();
+setGateStatus(friendlyError(err), "error");
+}, function () {
+gateLoginBusy = false;
+updateLoginGateButton();
+});
+});
+loginGateDismiss.addEventListener("click", dismissLoginGate);
+pickBtn.addEventListener("click", function () {
+if (busy || !tokenClient) return;
+setStatus(accessToken ? "ファイル一覧を開いています…" : "Googleログインを確認しています…", "info");
+loginThenOpen(function (err) {
 setStatus(friendlyError(err), "error");
 });
 });
-// ---------- init: restore saved state, wait for the Google script ----------
 historyEntries = readStoredHistory();
 restorePersistedToken();
 renderHistory();
-// Keep open tabs in sync: history edits and login/logout in
-// another tab show up here without a reload.
+if (accessToken) {
+autoStartActive = true;
+openBrowser();
+} else if (storedTokenExpired) {
+showLoginGate(
+"前回のログイン状態を確認しています。" +
+"そのまま開かない場合は、下のボタンからログインしてください。"
+);
+} else {
+showLoginGate("Googleにログインすると、ファイル選択画面がそのまま開きます。");
+}
 window.addEventListener("storage", function (e) {
 if (e.key === HISTORY_STORAGE_KEY) {
 historyEntries = readStoredHistory();
@@ -3747,23 +3664,33 @@ callback: onTokenResponse,
 error_callback: onTokenError
 });
 setBusy(false);
+updateLoginGateButton();
 if (storedTokenExpired && !accessToken) {
-// Logged in on a previous visit but the saved token has
-// expired: try to re-acquire one silently. If the browser
-// blocks the popup or consent is needed again, stay quiet —
-// tapping the button starts the login as usual.
 lastSilentAuthPromise = ensureToken("");
-lastSilentAuthPromise.catch(function () { /* silent by design */ });
+lastSilentAuthPromise.then(function () {
+if (autoStartActive && !loginGate.hidden) {
+hideLoginGate();
+openBrowser();
+}
+}).catch(function () {
+if (!loginGate.hidden) {
+loginGateMessage.textContent =
+"Googleにログインすると、ファイル選択画面がそのまま開きます。";
+updateLoginGateButton();
+}
+});
 }
 } else if (Date.now() - initStarted > 15000) {
 clearInterval(initTimer);
+gisFailed = true;
 pickBtn.disabled = false;
 pickBtn.textContent = "再読み込みする";
 pickBtn.onclick = function () { location.reload(); };
-setStatus(
-"Googleの読み込みに失敗しました。インターネット接続を確認して再読み込みしてください。",
-"error"
-);
+updateLoginGateButton();
+var loadError =
+"Googleの読み込みに失敗しました。インターネット接続を確認して再読み込みしてください。";
+setStatus(loadError, "error");
+if (!loginGate.hidden) setGateStatus(loadError, "error");
 }
 }, 120);
 })();
