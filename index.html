@@ -196,6 +196,30 @@
       }
       .toast.show { opacity: 1; }
 
+      /* Google Picker dialog: PickerBuilder.setSize() is clamped by Google
+         to at most 1051x650 (and at least 566 wide), which leaves the file
+         list small on a phone. Stretch the dialog Google injects to the
+         whole screen on phone/tablet widths so rows are easy to tap. */
+      @media (max-width: 1100px) {
+        .picker-dialog {
+          position: fixed !important;
+          top: 0 !important;
+          left: 0 !important;
+          width: 100vw !important;
+          height: 100vh !important;
+          height: 100dvh !important;
+          max-width: none !important;
+          max-height: none !important;
+          margin: 0 !important;
+        }
+        .picker-dialog iframe {
+          width: 100% !important;
+          height: 100% !important;
+          display: block;
+          border: 0;
+        }
+      }
+
       .overlay {
         position: fixed; inset: 0; z-index: 50;
         background: rgba(10, 15, 20, 0.55);
@@ -244,9 +268,10 @@
       <section class="card pick-card">
         <button id="pickBtn" class="primary" disabled>読み込み中…</button>
         <p class="note">
-          初回だけGoogleログインがあります。開いた一覧ではフォルダをタップすると中に入れます。
-          ファイルを選ぶと「選択」ボタンが押せるようになります。選んだファイルは
-          「リンクを知っている全員が閲覧できる」設定になります（編集はできません）。
+          初回だけGoogleログインがあります。一覧は全画面で開き、最初にファイルが並びます。
+          ファイル名を1回タップしてから「選択」を押してください（2回続けてタップでも選べます）。
+          フォルダから探すときは上のタブを切り替え、フォルダを2回続けてタップすると中に入れます。
+          選んだファイルは「リンクを知っている全員が閲覧できる」設定になります（編集はできません）。
         </p>
         <div id="accountRow" class="account-row" hidden>
           <span>Googleログイン済み</span>
@@ -299,6 +324,12 @@
       <details class="card help">
         <summary>うまくいかないとき・注意</summary>
         <ul>
+          <li>
+            <strong>タップしても反応しないように見えるとき：</strong>
+            フォルダは1回タップしただけでは選択状態になるだけで、中には入れません。
+            2回続けてタップするとフォルダが開きます。ファイルは1回タップしてから
+            「選択」を押すか、2回続けてタップしてください。
+          </li>
           <li>
             <strong>ログインできないとき：</strong>
             使うGoogleアカウントが、このアプリのテストユーザーに登録されているか確認してください。
@@ -3467,25 +3498,38 @@ var qrcode = function() {
           });
         }
 
-        function openPicker() {
+        function makeDocsView(includeFolders, label) {
           var view = new google.picker.DocsView(google.picker.ViewId.DOCS)
-            .setIncludeFolders(true)
+            .setIncludeFolders(includeFolders)
             .setSelectFolderEnabled(false);
-          // The default GRID mode shows big folder cards first, which pushes
-          // every file below the fold on a phone and looks like folders are
-          // all there is. LIST mode keeps folders tappable for navigation
-          // while files are visible in the same first screen.
+          // LIST mode instead of the default GRID: rows are taller tap
+          // targets and more files fit on the first screen.
           if (google.picker.DocsViewMode && google.picker.DocsViewMode.LIST &&
               typeof view.setMode === "function") {
             view.setMode(google.picker.DocsViewMode.LIST);
           }
+          if (typeof view.setLabel === "function") {
+            try { view.setLabel(label); } catch (e) { /* label is cosmetic */ }
+          }
+          return view;
+        }
+
+        function openPicker() {
+          // Files first, folders second. With a folders-first root view on
+          // Safari, a single tap only highlights a folder (opening it needs
+          // a double tap) and "Select" stays disabled because folders
+          // cannot be picked, so the list looks completely unresponsive.
+          // A files-only first view shows files immediately and a single
+          // tap + "Select" (or a double tap) picks one; folder browsing
+          // stays available as the second tab.
           var builder = new google.picker.PickerBuilder()
             .setAppId(CONFIG.appId)
             .setOAuthToken(accessToken)
             .setDeveloperKey(CONFIG.apiKey)
-            .addView(view)
+            .addView(makeDocsView(false, "最近のファイル"))
+            .addView(makeDocsView(true, "フォルダから探す"))
             .enableFeature(google.picker.Feature.SUPPORT_DRIVES)
-            .setTitle("QRコードにするファイルを選んでください")
+            .setTitle("ファイルを選んでください")
             .setCallback(function (data) {
               if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
                 onPicked(data.docs[0]);
@@ -3494,6 +3538,18 @@ var qrcode = function() {
               }
             });
           if (typeof builder.setLocale === "function") builder.setLocale("ja");
+          // Ask for the whole screen. Google clamps setSize() to
+          // (566,350)-(1051,650); the .picker-dialog CSS above stretches
+          // the dialog to the real screen size on phones/tablets.
+          var vw = Math.round(
+            (window.visualViewport && window.visualViewport.width) ||
+            window.innerWidth || 1051
+          );
+          var vh = Math.round(
+            (window.visualViewport && window.visualViewport.height) ||
+            window.innerHeight || 650
+          );
+          if (typeof builder.setSize === "function") builder.setSize(vw, vh);
           builder.build().setVisible(true);
         }
 
@@ -3501,8 +3557,22 @@ var qrcode = function() {
           if (busy || !tokenClient) return;
           setStatus(accessToken ? "ファイル選択を開いています…" : "Googleログインを確認しています…", "info");
           ensureToken("").then(function () {
-            setStatus("", null);
-            openPicker();
+            if (window.google && google.picker && google.picker.PickerBuilder) {
+              setStatus("", null);
+              openPicker();
+              return;
+            }
+            // Picker module still loading (slow network / Safari): load it
+            // now instead of leaving the tap with no visible response.
+            setStatus("ファイル選択を開いています…", "info");
+            gapi.load("picker", function () {
+              setStatus("", null);
+              try {
+                openPicker();
+              } catch (err) {
+                setStatus(friendlyError(err), "error");
+              }
+            });
           }).catch(function (err) {
             setStatus(friendlyError(err), "error");
           });
